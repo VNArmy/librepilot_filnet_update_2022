@@ -2,6 +2,18 @@
 
 Nhánh: `ubuntu24-qt515-osgearth`, tách từ `master` @ `35e84b70` ("update OSG and OSGEarth", 2022-08-18).
 
+## Nhật ký phiên
+
+### 2026-12-21: Omnibus F4 V3, telemetry qua TX1/RX1 không kết nối được GCS
+
+- Phân tích (đọc code): PA9/PA10 (USART1) là cổng **Receiver** trong GCS, không phải Flexi (USART3, PB10/PB11).
+- Firmware không có RFM22B nên USB và UART dùng chung một kênh telemetry, USB được ưu tiên: khi USB đang kết nối với máy tính, UART không gửi và không nhận telemetry.
+- Sửa `flight/modules/Telemetry/telemetry.c`: tốc độ `TelemetrySpeed` luôn được đặt cho cổng UART. Trước đó, nếu USB đã kết nối lúc module khởi tạo thì UART giữ mặc định 9600.
+- Build không lỗi: `fw_omnibusf4v3` (text 250 704 byte), `fw_revolution`.
+- Giả định: TX1/RX1 trên board là PA9/PA10, theo mapping đã test trên phần cứng.
+- **Kết quả trên board thật (người dùng xác nhận): GCS kết nối được qua TX1/RX1 với Receiver = `Telemetry`, tốc độ 115200** (tốc độ Serial trong GCS phải đặt trùng).
+- Còn mở: chưa ghi nhận lần thử này dùng firmware cũ hay bản đã sửa `telemetry.c`, nên bản sửa baud chưa được kiểm chứng riêng.
+
 ## Trạng thái hiện tại
 
 GCS build được trên Ubuntu 24.04 với Qt 5.15.13 của hệ thống, GCC 13.3, OSG 3.5.5 và osgEarth 2.8. Đã chạy "tạm ổn" trên Ubuntu (máy thật, VirtualBox) và WSL2.

@@ -130,7 +130,7 @@ static void registerLocalObject(UAVObjHandle obj);
 static uint32_t localPort();
 #endif /* ifdef HAS_RADIO */
 
-static void updateSettings(channelContext *channel);
+static void updateSettings(uint32_t port);
 
 // OPLink telemetry channel
 static channelContext radioChannel;
@@ -296,7 +296,7 @@ int32_t TelemetryInitialize(void)
     localChannel.getPort = localPort;
 
     // Set the local telemetry baud rate
-    updateSettings(&localChannel);
+    updateSettings(localPort());
 
     // Only initialise local channel if telemetry port enabled
     if (localPort()) {
@@ -310,8 +310,10 @@ int32_t TelemetryInitialize(void)
     // Set channel port handlers
     radioChannel.getPort = radioPort;
 
-    // Set the channel port baud rate
-    updateSettings(&radioChannel);
+    // Set the channel port baud rate.
+    // Do not use radioPort() here: it returns the USB port if USB is already
+    // connected, and the serial port would stay at the driver default (9600).
+    updateSettings(radio_port);
 
     // Initialise channel
     TelemetryInitializeChannel(&radioChannel);
@@ -930,10 +932,8 @@ static void updateTelemetryStats()
  * settings, etc. Thus the HwSettings object which contains the
  * telemetry port speed is used for now.
  */
-static void updateSettings(channelContext *channel)
+static void updateSettings(uint32_t port)
 {
-    uint32_t port = channel->getPort();
-
     if (port) {
         // Retrieve settings
         HwSettingsTelemetrySpeedOptions speed;
