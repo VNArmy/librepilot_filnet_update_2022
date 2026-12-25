@@ -1,3 +1,7 @@
+> **This fork** adds the FollowMe flight mode (vision tracking over a UART) and the
+> Omnibus F4 V3 target. Documentation, in Vietnamese: [docs/README.md](docs/README.md).
+> The text below is the original LibrePilot README.
+
 About the LibrePilot Project
 ============================
 

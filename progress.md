@@ -21,6 +21,22 @@ Nhánh: `ubuntu24-qt515-osgearth`, tách từ `master` @ `35e84b70` ("update OSG
 - Còn mở: đo FOV ngang/dọc, độ trễ, nhiễu và đáp ứng vòng tốc độ yaw thật; lặp lại bước nhảy từng trục và hai trục, có và không bù trễ, trên khung; đối chiếu số trang của tài liệu [8] (Smith 1957) vì chưa tìm được nguồn xác nhận trực tuyến.
 - Đã commit bài báo và mã mô phỏng. Code FollowMe mà bài mô tả (`followmehandler.c`, `followmesettings.xml`...) **vẫn chưa commit**, nên từ bản đã commit chưa chạy lại được mô phỏng.
 
+### 2026-12-25: Bộ tài liệu `docs/`
+
+- Theo yêu cầu người dùng, viết bộ tài liệu tiếng Việt: `docs/` ở repo này (mục lục và 9 trang) và `BalloonYolo/docs/` (mục lục và 5 trang). Người đọc: lập trình viên mới, người vận hành/bay thử, người làm companion.
+- Phạm vi do người dùng chọn: phần fork tự làm và BalloonYolo, không viết cho toàn bộ LibrePilot upstream.
+- `docs/` mô tả trạng thái hiện tại; file này vẫn là nhật ký, không xoá nội dung cũ. Các mục 2, 5, 7, 11 có thêm dòng trỏ sang `docs/`.
+- Sửa nhỏ: `README.md` (dẫn tới `docs/`), đầu `testcases-followme.md`, ví dụ Python trong `PROTOCOL.md` (thêm `age_s`). Không sửa code.
+- **Phát hiện khi đọc code (chưa đo trên board, chưa sửa):** target `omnibusf4v3` tắt `PIOS_INCLUDE_MS56XX` và không bật driver baro nào khác.
+  - Không có phản hồi độ cao: `Climb`, `Pitch` + `AltitudeHold`, AltitudeHold và AltitudeVario không dùng được trên board này. `AltitudeOffset` luôn 0. Hiện không có cấu hình FollowMe nào bay tự do được trên Omnibus.
+  - `filterbaro.c` trả Critical cho tới khi có mẫu baro, nên alarm Attitude không hết và không arm được, trừ khi `RevoSettings.FusionAlgorithm` = `Acro (No Sensors)`. HITL ghi `BaroSensor` giả nếu bật tuỳ chọn baro. Đây là giả thuyết mới cho việc "arm bằng RC thì lỗi Attitude, arm từ GCS/HITL thì dễ" (mục 2026-12-23).
+  - Ga trôi trên khung với vòng giữ độ cao cũng có thể liên quan, vì vòng này không có số đo độ cao.
+- Còn mở:
+  - Trên board: ghi `SystemAlarms.Alarm.Attitude`, `BaroSensor.Altitude`, `RevoSettings.FusionAlgorithm` khi không mở HITL (cách làm: `docs/08-xu-ly-su-co.md` mục 8.4).
+  - Driver baro cho Omnibus: người dùng quyết định **chưa cần thêm** lúc này (2026-12-25). Repo có `pios_bmp280.c` nếu sau này cần; chưa xác nhận board dùng chip nào.
+  - Các lệnh build trong tài liệu được đối chiếu với Makefile và nhật ký, không chạy lại.
+- Đã commit `docs/` và `README.md` ở repo này. Chưa commit: code FollowMe mà tài liệu mô tả, phần sửa trong `testcases-followme.md` và `PROTOCOL.md` (đi cùng code), và `BalloonYolo/docs/`.
+
 ### 2026-12-21: Omnibus F4 V3, telemetry qua TX1/RX1 không kết nối được GCS
 
 - Phân tích (đọc code): PA9/PA10 (USART1) là cổng **Receiver** trong GCS, không phải Flexi (USART3, PB10/PB11).
@@ -60,6 +76,8 @@ So với mirror 2019, fork này đã có sẵn các fix cho GCC 13 / Qt 5.15 (th
 Các host `download.qt.io` và `download.librepilot.org` cũng bị chặn, nên không dùng được script tải Qt SDK và OSG/osgEarth của Makefile (`make qt_sdk_install`, `make osg_install`, `make osgearth_install`).
 
 ## 2. Môi trường build
+
+> Hướng dẫn hiện hành: [docs/04-build.md](docs/04-build.md).
 
 - Ubuntu 24.04 x86_64, GCC 13.3.0, Qt 5.15.13 từ apt (không dùng Qt SDK 5.9 của dự án; Makefile tự rơi về `qmake` hệ thống khi không có `tools/qt-*`).
 - Python 2 không còn trên 24.04 nhưng build gọi cứng `python2`, nên cần shim:
@@ -160,6 +178,8 @@ Một hướng thử bị bỏ: luôn tạo context riêng cho OSG. Hướng nà
 
 ## 5. Build GCS
 
+> Hướng dẫn hiện hành: [docs/04-build.md](docs/04-build.md).
+
 ```bash
 git clone -b ubuntu24-qt515-osgearth https://github.com/VNArmy/librepilot_filnet_update_2022.git
 cd librepilot_filnet_update_2022
@@ -200,6 +220,8 @@ Kiểm tra trước khi phát hành: giải nén ra thư mục mới, `unset LD_
 - GCS không thoát khi nhận SIGTERM. Dùng `timeout -k 5 40 ./librepilot-gcs` để tiến trình chắc chắn bị kill; `timeout 40` không có `-k` sẽ treo.
 
 ## 7. Cài đặt và chạy trên máy người dùng (Ubuntu 24.04 / WSL2)
+
+> Xem thêm: [docs/04-build.md](docs/04-build.md), [docs/08-xu-ly-su-co.md](docs/08-xu-ly-su-co.md).
 
 ```bash
 sudo apt install -y libqt5core5t64 libqt5widgets5t64 libqt5qml5 libqt5quick5 \
@@ -289,6 +311,8 @@ Rút kinh nghiệm từ quá trình này: thêm log chẩn đoán trước khi �
 4. Đưa bản nhị phân lên GitHub Releases.
 
 ## 11. Flight mode FollowMe với vision tracker qua UART
+
+> Mô tả hiện hành: [docs/03-followme.md](docs/03-followme.md), cấu hình ở [docs/06-cai-dat-cau-hinh.md](docs/06-cai-dat-cau-hinh.md).
 
 Nhánh `feature/visiontracker-followme`, tách từ `ubuntu24-qt515-osgearth` @ `70ba9764`.
 
