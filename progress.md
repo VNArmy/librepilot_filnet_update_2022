@@ -4,6 +4,23 @@ Nhánh: `ubuntu24-qt515-osgearth`, tách từ `master` @ `35e84b70` ("update OSG
 
 ## Nhật ký phiên
 
+### 2026-12-25: Bài báo về FollowMe `Pitch` (bám cả X và Y)
+
+- Theo yêu cầu người dùng, viết bài theo dạng báo khoa học: `docs/bai-bao-followme-pitch/` (`bai-bao.pdf` 8 trang, nguồn `bai-bao.md`, hình, mã mô phỏng). Tên tác giả và đơn vị để trống chờ điền. Không sửa code firmware.
+- **Người dùng chỉnh phạm vi:** "chế độ `Pitch`" (đối lập với `Climb`) nghĩa là bám **cả hai kênh**, X bằng yaw và Y bằng pitch, không phải chỉ kênh Y. Bản đầu chỉ phân tích kênh Y; đã viết lại toàn bộ mô phỏng, mô hình, thí nghiệm, hình và bài cho hai kênh chạy cùng lúc.
+- Mô phỏng biên dịch thẳng `followmehandler.c`, lấy mặc định từ file UAVObject đã sinh, động học đủ roll/pitch/yaw. **Tất cả là mô phỏng, chưa đo trên board**; độ trễ, nhiễu và hằng số các vòng tốc độ góc (yaw 0,15 s, pitch 0,08 s) là giả định.
+- Kết quả chính:
+  - FOV và tuổi ảnh khai báo đúng thì trễ ảnh không ảnh hưởng ổn định. Bóng lệch 15° ngang và 10° dọc, trễ 0,35 s: vọt lố 0 ở cả hai kênh (không bù trễ: yaw 1,45°, pitch 1,20°).
+  - Hai kênh gần như độc lập: bóng nhảy ở kênh này làm góc thân ở kênh kia đổi không quá 0,23° trong mọi trường hợp đã thử, kể cả roll tự do, FOV sai hoặc góc gắn sai 10°. Có thể chỉnh từng kênh riêng.
+  - Bù trễ **không** giúp bám bóng chuyển động nhanh hơn. Bóng chạy elip ±15° x ±8°, chu kỳ 8 s: sai số RMS tổng 8,1° (X 6,7°, Y 4,7°), do luật điều khiển và vòng trong; phần của bộ ước lượng chỉ khoảng 3° pha trên tổng 37° (X) và 47° (Y).
+  - Kênh Y có biên ổn định theo sai số FOV hẹp hơn kênh X. Cả hai ổn định tới hệ số sai FOV 1,8 trong dải đã thử.
+  - Kênh X: giữ `YawPID.Kp` x hằng số vòng tốc độ yaw <= 1/4, nếu không thì luật yaw tự vọt lố.
+  - Bộ A (`YawPID.Kd` 0,5, `PitchKd` 1, `FilterTime` 0,15, hai Kp giữ 1): sai số tổng giảm 26%, gia tốc lệnh do nhiễu tăng khoảng 2,7 lần, biên ổn định hẹp lại. Là đề xuất để thử, **chưa đổi mặc định**.
+  - Tăng `PitchPI.Kp` 2,5 -> 4: sai số bám kênh Y giảm khoảng 12%, cần vòng tư thế thật chịu được.
+  - Bay tự do với `Pitch`: giữ được hướng, không giữ được khoảng cách; bóng ra xa cùng độ cao thì quad đứng yên.
+- Còn mở: đo FOV ngang/dọc, độ trễ, nhiễu và đáp ứng vòng tốc độ yaw thật; lặp lại bước nhảy từng trục và hai trục, có và không bù trễ, trên khung; đối chiếu số trang của tài liệu [8] (Smith 1957) vì chưa tìm được nguồn xác nhận trực tuyến.
+- Đã commit bài báo và mã mô phỏng. Code FollowMe mà bài mô tả (`followmehandler.c`, `followmesettings.xml`...) **vẫn chưa commit**, nên từ bản đã commit chưa chạy lại được mô phỏng.
+
 ### 2026-12-21: Omnibus F4 V3, telemetry qua TX1/RX1 không kết nối được GCS
 
 - Phân tích (đọc code): PA9/PA10 (USART1) là cổng **Receiver** trong GCS, không phải Flexi (USART3, PB10/PB11).

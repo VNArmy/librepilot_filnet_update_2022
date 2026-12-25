@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" font-family="Times New Roman, serif" font-size="14">
+<defs><marker id="m" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" fill="#222"/></marker></defs>
+<rect width="400" height="400" fill="#fff"/>
+<text x="8" y="18">(a) Nhìn từ trên xuống</text><text x="8" y="212">(b) Nhìn từ bên</text>
+<g stroke-width="1.3" fill="none">
+<path d="M60 175H372" stroke="#888" stroke-dasharray="5 4"/><path d="M60 175L352 121" stroke="#1b4f8a"/><path d="M60 175L330 34" stroke="#c0392b"/>
+<path d="M160 175A100 100 0 0 0 158.3 156.8" stroke="#222"/><path d="M225 175A165 165 0 0 0 206.300 98.700" stroke="#222"/><path d="M190.800 150.800A133 133 0 0 0 177.900 113.400" stroke="#222"/>
+<path d="M60 372H372" stroke="#888" stroke-dasharray="5 4"/><path d="M60 372L362 336" stroke="#555"/><path d="M60 372L352 301" stroke="#1b4f8a"/><path d="M60 372L330 225" stroke="#c0392b"/>
+<path d="M160 372A100 100 0 0 0 159.300 360.200" stroke="#222"/><path d="M194 356A135 135 0 0 0 191.200 340.100" stroke="#222"/><path d="M240 372A180 180 0 0 0 218.100 285.900" stroke="#222"/><path d="M211.600 335.100A156 156 0 0 0 197 297.400" stroke="#222"/></g>
+<g fill="#fff" stroke="#222"><circle cx="60" cy="175" r="8"/><path d="M42 377L78 367" stroke-width="4"/></g>
+<g fill="#c0392b"><circle cx="334" cy="32" r="6"/><circle cx="334" cy="223" r="6"/></g>
+<g fill="#222"><text x="168" y="169" font-style="italic">ψ</text><text x="226" y="135" font-style="italic">A</text><text x="191" y="134" font-style="italic">η</text>
+<text x="166" y="368" font-style="italic">θ</text><text x="200" y="349" font-style="italic">c</text><text x="243" y="343" font-style="italic">E</text><text x="211" y="318" font-style="italic">ε</text></g>
+<g font-size="12.500"><text x="306" y="190" fill="#666">hướng tham chiếu</text><text x="318" y="112" fill="#1b4f8a">trục camera</text><text x="346" y="37" fill="#c0392b">vật</text><text x="340" y="387" fill="#666">ngang</text><text x="320" y="355" fill="#555">trục thân</text><text x="318" y="293" fill="#1b4f8a">trục camera</text><text x="346" y="228" fill="#c0392b">vật</text><text x="24" y="162">quadrotor</text></g>
+</svg>
