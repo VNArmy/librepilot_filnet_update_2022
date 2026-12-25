@@ -96,6 +96,7 @@ TEST_F(VisionTrackerParserTest, DecodesPythonFrame) {
     EXPECT_EQ(2000, track.w);
     EXPECT_EQ(4000, track.h);
     EXPECT_EQ(230, track.conf);
+    EXPECT_EQ(0, track.age);
     EXPECT_EQ(250, track.distance_cm);
     EXPECT_EQ(1u, parser.frames);
     EXPECT_EQ(0u, parser.crc_errors);
@@ -120,6 +121,19 @@ TEST_F(VisionTrackerParserTest, EncoderMatchesPython) {
     vt_encode_track(&track, payload);
     ASSERT_EQ(sizeof(pythonTrackFrame), vt_encode_frame(VT_MSG_TRACK, payload, sizeof(payload), frame, sizeof(frame)));
     EXPECT_EQ(0, memcmp(frame, pythonTrackFrame, sizeof(pythonTrackFrame)));
+}
+
+TEST_F(VisionTrackerParserTest, PictureAge) {
+    vt_track_t track;
+    vt_track_t decoded;
+
+    memset(&track, 0, sizeof(track));
+    track.age = 36;
+
+    uint8_t payload[VT_TRACK_PAYLOAD_LEN];
+    vt_encode_track(&track, payload);
+    ASSERT_TRUE(vt_decode_track(payload, sizeof(payload), &decoded));
+    EXPECT_EQ(36, decoded.age);
 }
 
 TEST_F(VisionTrackerParserTest, RejectsCorruptedFrameAndRecovers) {

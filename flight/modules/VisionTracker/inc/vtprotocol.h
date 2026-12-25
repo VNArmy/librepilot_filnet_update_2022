@@ -53,6 +53,8 @@
 #define VT_MSG_TRACK             0x01
 #define VT_TRACK_PAYLOAD_LEN     16
 #define VT_TRACK_FLAG_VALID      0x01
+// unit of vt_track_t.age, ms
+#define VT_AGE_SCALE_MS          5
 
 // flight controller -> companion
 #define VT_MSG_FC_STATUS         0x81
@@ -70,6 +72,7 @@ typedef struct {
     uint16_t w; // bbox width / image width * 10000
     uint16_t h; // bbox height / image height * 10000
     uint8_t  conf; // detection confidence, 0..255
+    uint8_t  age; // time since the picture was taken / VT_AGE_SCALE_MS, 0 when unknown
     uint16_t distance_cm; // 0 when unknown
 } vt_track_t;
 

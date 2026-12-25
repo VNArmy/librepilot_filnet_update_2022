@@ -169,6 +169,7 @@ static void handleFrame(void)
     data.Height     = (float)track.h / VT_NORM_SCALE;
     data.Confidence = (float)track.conf / 255.0f;
     data.Distance   = (float)track.distance_cm / 100.0f;
+    data.Age        = (uint16_t)track.age * VT_AGE_SCALE_MS;
     data.RxFrames   = parser.frames;
     data.RxErrors   = rxErrors();
 

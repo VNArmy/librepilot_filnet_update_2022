@@ -21,6 +21,7 @@ MSG_FC_STATUS = 0x81
 
 TRACK_FLAG_VALID = 0x01
 NORM_SCALE = 10000
+AGE_SCALE_MS = 5
 
 _TRACK_FMT = "<BBHhhHHBBH"  # 16 bytes
 _FC_STATUS_FMT = "<BBBhhh"  # 9 bytes
@@ -45,13 +46,18 @@ def _norm(value, lo, hi):
     return int(round(max(lo, min(hi, value)) * NORM_SCALE))
 
 
-def encode_track(seq, valid, x, y, w, h, conf, track_id=0, distance_m=0.0):
+def encode_track(seq, valid, x, y, w, h, conf, track_id=0, distance_m=0.0,
+                 age_s=None):
     """Build a TRACK frame.
 
     x, y: bbox center relative to the image center, -1..1 (right / down positive)
     w, h: bbox size relative to the image size, 0..1
     conf: detection confidence, 0..1
+    age_s: time since the picture was taken, None when unknown
     """
+    age = 0
+    if age_s is not None:
+        age = max(1, min(255, int(round(age_s * 1000 / AGE_SCALE_MS))))
     payload = struct.pack(
         _TRACK_FMT,
         seq & 0xFF,
@@ -62,14 +68,14 @@ def encode_track(seq, valid, x, y, w, h, conf, track_id=0, distance_m=0.0):
         _norm(w, 0.0, 1.0),
         _norm(h, 0.0, 1.0),
         int(round(max(0.0, min(1.0, conf)) * 255)),
-        0,
+        age,
         int(round(max(0.0, min(655.35, distance_m)) * 100)),
     )
     return encode_frame(MSG_TRACK, payload)
 
 
 def decode_track(payload):
-    seq, flags, track_id, x, y, w, h, conf, _, dist = struct.unpack_from(_TRACK_FMT, payload)
+    seq, flags, track_id, x, y, w, h, conf, age, dist = struct.unpack_from(_TRACK_FMT, payload)
     return {
         "seq": seq,
         "valid": bool(flags & TRACK_FLAG_VALID),
@@ -79,6 +85,7 @@ def decode_track(payload):
         "w": w / NORM_SCALE,
         "h": h / NORM_SCALE,
         "conf": conf / 255.0,
+        "age_ms": age * AGE_SCALE_MS,
         "distance_m": dist / 100.0,
     }
 

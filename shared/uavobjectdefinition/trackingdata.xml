@@ -10,6 +10,7 @@
         <field name="Height" units="" type="float" elements="1" defaultvalue="0" description="bbox height relative to the image height"/>
         <field name="Confidence" units="" type="float" elements="1" defaultvalue="0"/>
         <field name="Distance" units="m" type="float" elements="1" defaultvalue="0" description="0 when unknown"/>
+        <field name="Age" units="ms" type="uint16" elements="1" defaultvalue="0" description="age of the picture when the companion computer sent the frame, 0 when unknown"/>
         <field name="RxFrames" units="" type="uint32" elements="1" defaultvalue="0"/>
         <field name="RxErrors" units="" type="uint32" elements="1" defaultvalue="0" description="frames dropped because of a CRC or length error"/>
         <access gcs="readwrite" flight="readwrite"/>

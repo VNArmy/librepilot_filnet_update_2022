@@ -124,7 +124,7 @@ bool vt_decode_track(const uint8_t *payload, uint8_t len, vt_track_t *out)
     out->w           = get_u16(&payload[8]);
     out->h           = get_u16(&payload[10]);
     out->conf        = payload[12];
-    // payload[13] is reserved
+    out->age         = payload[13];
     out->distance_cm = get_u16(&payload[14]);
 
     return true;
@@ -140,7 +140,7 @@ void vt_encode_track(const vt_track_t *track, uint8_t payload[VT_TRACK_PAYLOAD_L
     put_u16(&payload[8], track->w);
     put_u16(&payload[10], track->h);
     payload[12] = track->conf;
-    payload[13] = 0;
+    payload[13] = track->age;
     put_u16(&payload[14], track->distance_cm);
 }
 
