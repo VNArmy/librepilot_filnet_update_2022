@@ -82,7 +82,7 @@ Dùng cho nhóm UART và FM nếu test không ghi khác:
   - Pos2 = Stabilized2, Thrust = AltitudeVario (dùng khi bay).
   - Pos3 = FollowMe, Assisted Control = None.
 - `FollowMeSettings` cho nhóm FM, để các con số trong bảng 1.6 và nhóm FM đúng (**khác mặc định** từ 2026-12-23, phải đặt tay): `ElevationControl` = `Climb`, CameraFOV 80/60, CameraTilt 0, CameraDelay 0, FilterTime 0, YawPID Kd 0.05, ElevationKp 0.05, ElevationTd 0.
-- Thử trên khung thì dùng mặc định: `ElevationControl` = `Pitch`, `ThrustSource` = `Stick` (ga lấy từ cần ga), PitchKp 1.0, PitchKd 0.5, MaxPitchRate 15, MaxPitch 15, CameraFOV 54/41 (phải đúng camera thật), CameraDelay 180, FilterTime 0.25, Kd 0.2, ElevationKp 0.03, ElevationTd 0.4, và đặt CameraTilt theo góc gắn camera.
+- Thử trên khung thì dùng mặc định: `ElevationControl` = `Pitch`, `ThrustSource` = `Stick` (ga lấy từ cần ga), PitchKp 1.0, PitchKd 0.5, MaxPitchRate 15, MaxPitch 15, PitchHoldTime 2000, CameraFOV 54/41 (phải đúng camera thật), CameraDelay 180, FilterTime 0.25, Kd 0.2, ElevationKp 0.03, ElevationTd 0.4, và đặt CameraTilt theo góc gắn camera.
 - Bay tự do (nhóm FLT) thì như trên nhưng `ElevationControl` = `Climb`. `Pitch` chưa giữ được khoảng cách nên chưa bay tự do được.
 - Các giá trị còn lại giữ mặc định: YawPID Kp 1.0, MaxYawRate 30, ElevationDeadband 2, MaxClimbRate 0.3, AltitudeWindow Descent 1 / Climb 3, MinConfidence 0.4, TrackTimeout 300, LostTimeout 10000, LostAction Hover, LostDescentRate 0.3.
 - `AltitudeHoldSettings`: ThrustExp 128, ThrustRate 5 (mặc định). Nếu khác thì cột Thrust ở bảng 1.6 sẽ khác.
@@ -934,7 +934,7 @@ Bước:
 
 Mong đợi:
 - Bước 1: `StabilizationDesired.Pitch` tăng êm tới khoảng +6.4° (mũi lên), `ClimbRateCmd` = 0. Bước 2: tới khoảng −6.4°.
-- Bước 3: về 0 êm, không nhảy.
+- Bước 3: đứng yên khoảng 2.3 s (`TrackTimeout` + `PitchHoldTime`), rồi về 0 êm, không nhảy. Chi tiết ở FM-30.
 - Trên khung, với `ThrustSource` = `Stick`: giữ nguyên cần ga, ghi `ActuatorDesired.Thrust` cùng `AttitudeState.Pitch`. Ga phải đứng yên. Nếu pitch vẫn dao động thì nguyên nhân không phải do ga trôi; ghi lại chu kỳ dao động và mức ga.
 
 ### FM-29 Ga lấy từ cần ga ở `Pitch` · P1
@@ -958,6 +958,25 @@ Mong đợi:
 - Bước 4: vẫn Armed sau 60 s. `ActuatorDesired.Thrust` bằng đúng cần ga và đứng yên, không trôi.
 - Bước 5: `ActuatorDesired.Thrust` = −1, motor dừng. Nếu cần ga không ở min thì motor quay lại ngay khi có sóng (vẫn Armed). **Khi bay tự do, mất RC ở cấu hình này làm drone rơi.**
 - Bước 6: `Thrust` = 0.5, `StabilizationMode.Thrust` = AltitudeVario, không đổi theo cần.
+
+### FM-30 Giữ góc pitch khi mất vật · P1
+
+Điều kiện: như FM-28 (tháo cánh, board đặt ngang và đứng yên, không arm). `TrackTimeout` = 300, `PitchHoldTime` = 2000, `LostAction` = Hover. `StabilizationDesired` chỉ gửi về GCS 1 lần/s, nên mỗi mốc thời gian đọc được lệch tới 1 s.
+
+Bước:
+1. `vt_sim --static 0 -0.3 --drop 10:1` (mất 1 s trong mỗi 10 s), gạt Pos3, theo dõi `StabilizationDesired.Pitch` trong 40 s.
+2. `vt_sim --static 0 -0.3 --drop 15:6` (mất 6 s trong mỗi 15 s), theo dõi 45 s.
+3. `vt_sim --static 0 -0.3`, chờ pitch đứng yên. Ctrl+C vt_sim, bấm đồng hồ, chờ 10 s.
+4. `PitchHoldTime` = 0 (Send), lặp lại bước 1.
+5. `PitchHoldTime` = 20000, `ThrustSource` = `AltitudeHold`, `LostAction` = Descend, `LostTimeout` = 3000 (Send). Lặp lại bước 3.
+6. Trả về `PitchHoldTime` 2000, `ThrustSource` `Stick`, `LostAction` Hover, `LostTimeout` 10000.
+
+Mong đợi:
+- Bước 1: State đổi giữa Tracking và Lost, pitch đứng yên ở khoảng +6.4° (lệch dưới 0.2°), `YawRateCmd` = 0 khi Lost.
+- Bước 2: trong mỗi lần mất, pitch giữ khoảng +6.4° tới giây 2.3, rồi giảm êm: dưới 1° sau khoảng 4 s, dưới 0.3° sau khoảng 5 s. Thấy lại vật thì tăng êm về +6.4°.
+- Bước 3: State = NoData, pitch diễn biến như bước 2.
+- Bước 4: mỗi lần mất, pitch tụt xuống khoảng +3° rồi quay lại (GCS có thể bỏ lỡ đáy vì chỉ cập nhật 1 lần/s).
+- Bước 5: pitch giữ khoảng +6.4° trong 3 s đầu. Sau đó `ClimbRateCmd` = −0.300 và pitch về 0, **không** giữ nghiêng tới hết 20 s.
 
 ---
 
@@ -1229,6 +1248,7 @@ Firmware (commit): ________  GCS (commit): ________  Board: ________  Người t
 | FM-27 | P1 | | | |
 | FM-28 | P1 | | | |
 | FM-29 | P1 | | | |
+| FM-30 | P1 | | | |
 | INT-01 | P1 | | | |
 | INT-02 | P1 | | | |
 | INT-03 | P2 | | | |

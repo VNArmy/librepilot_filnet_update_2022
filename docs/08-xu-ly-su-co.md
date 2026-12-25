@@ -41,7 +41,8 @@ Nếu đã từng thấy FC → Pi chạy mà `RxFrames` đứng thì chỉ mộ
 | `YawRateCmd` = 0 | Bóng đang ở giữa ảnh, hoặc `State` không phải `Tracking` |
 | Quay ngược hướng bóng | **Dừng thử.** Làm INT-01 (ảnh lật gương?), rồi kiểm tra chiều quay motor và mixer với cánh đã tháo |
 | Không nghiêng theo bóng | `ElevationControl` có phải `Pitch` không; bóng cao/thấp quá `MaxPitch`? |
-| Pitch lắc mỗi lần mất bóng | Camera gắn nghiêng: mất bóng quá `TrackTimeout` thì thân về ngang rồi nghiêng lại. Gắn camera song song với thân, hoặc giảm khoảng mất bóng |
+| Pitch lắc mỗi lần mất bóng | Bóng mất lâu hơn `TrackTimeout` + `PitchHoldTime` (mặc định 2,3 s) thì thân về ngang rồi nghiêng lại. Tăng `PitchHoldTime`, hoặc giảm khoảng mất bóng. Không thấy trường `PitchHoldTime`: firmware hoặc GCS cũ. Gắn camera song song với thân thì góc phải giữ nhỏ hơn |
+| Mất bóng mà quad vẫn nghiêng | Đúng thiết kế trong `PitchHoldTime`. Đặt 0 nếu muốn về ngang ngay |
 | Dao động | Kiểm tra `CameraFOV`, `CameraTilt` trước, sau đó [chỉnh gain](03-followme.md#chỉnh-gain) |
 | Ga tự trôi trên khung | Đang dùng vòng độ cao: chuyển sang `Pitch` + `Stick` |
 

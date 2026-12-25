@@ -71,8 +71,10 @@ stateDiagram-v2
 
 - Trong 300 ms đầu sau khi vào mode, trạng thái có thể hiện `Lost` trước khi thành `NoData`.
 - **Lost**: link còn sống, companion không thấy vật. **NoData**: không còn frame, nghi ngờ dây, nguồn hoặc phần mềm trên Pi.
-- Ở cả hai trạng thái: ngừng quay (yaw rate = 0) và thân về ngang. Ga: theo cần nếu `Stick`, giữ độ cao nếu dùng vòng độ cao.
-- `LostAction` = `Descend`: sau `LostTimeout` kể từ lần cuối thấy vật (hoặc từ lúc vào mode), hạ với `LostDescentRate` tới khi chạm đất, **không** bị `AltitudeWindow` giới hạn. Sau khi chạm đất quad vẫn armed. Không có tác dụng khi ga lấy từ cần.
+- Ở cả hai trạng thái: ngừng quay (yaw rate = 0). Ga: theo cần nếu `Stick`, giữ độ cao nếu dùng vòng độ cao.
+- Pitch ở chế độ `Pitch`: **giữ nguyên điểm đặt** thêm `PitchHoldTime` kể từ lúc bị coi là mất vật, rồi mới về ngang. Mặc định là 0,3 + 2 = 2,3 s sau lần cuối thấy vật. Thấy lại vật trong thời gian đó thì bám tiếp từ góc đang giữ, thân không lắc. `PitchHoldTime` = 0 là về ngang ngay.
+- `Climb` luôn giữ thân ngang nên không dùng `PitchHoldTime`.
+- `LostAction` = `Descend`: sau `LostTimeout` kể từ lần cuối thấy vật (hoặc từ lúc vào mode), hạ với `LostDescentRate` tới khi chạm đất, **không** bị `AltitudeWindow` giới hạn. Sau khi chạm đất quad vẫn armed. Không có tác dụng khi ga lấy từ cần. Quá `LostTimeout` thì hết giữ pitch, nên quad không giữ góc nghiêng khi đang hạ.
 - Một vài frame hụt trong `TrackTimeout` không làm gián đoạn chuyển động.
 
 FC không kiểm tra `Seq` và không chọn vật. Bám đúng vật là việc của companion.
@@ -92,6 +94,7 @@ FC không kiểm tra `Seq` và không chọn vật. Bám đúng vật là việc
 | `PitchKp` / `PitchKd` | 1.0 / 0.5 | | Gain của điểm đặt pitch |
 | `MaxPitchRate` | 15 | °/s | Tốc độ tối đa của điểm đặt pitch |
 | `MaxPitch` | 15 | ° | Góc pitch tối đa |
+| `PitchHoldTime` | 2000 | ms | Giữ góc pitch bao lâu sau khi bị coi là mất vật; 0 là về ngang ngay |
 | `ElevationKp` | 0.03 | (m/s)/° | Gain leo/hạ ở `Climb` |
 | `ElevationTd` | 0.4 | s | Thời gian vi phân ở `Climb` |
 | `ElevationDeadband` | 2 | ° | Không leo/hạ trong khoảng này |
@@ -114,6 +117,13 @@ Kiểm tra `CameraFOV` (test INT-03) và `CameraTilt` **trước** khi chỉnh g
 | Bám chậm ở `Pitch` | Tăng `PitchKp` tới 1,5 chỉ khi FOV đã đúng |
 | Lệnh rung khi vật đứng yên | Tăng `FilterTime` |
 | Báo mất vật chập chờn | Tăng tần số gửi của companion trước, sau đó mới tăng `TrackTimeout` |
+| Pitch lắc mỗi lần mất vật | Tăng `PitchHoldTime` cho dài hơn khoảng mất vật thường gặp |
+| Mất vật xong pitch nằm lại ở góc cũ quá lâu | Giảm `PitchHoldTime` |
+
+`PitchHoldTime` có hai mặt (số liệu mô phỏng):
+
+- Vật đứng yên ở góc ngẩng 10°, mất 1 / 2 s: thân lắc 4,6 / 8,0° khi không giữ, 0° khi giữ 2 s. Góc gắn camera nghiêng cũng gây lắc như vậy, kể cả khi vật ngang tầm camera.
+- Vật chạy lên xuống nhanh quanh đường ngang (±8°, chu kỳ 8 s), mất 2 s: giữ 2 s làm sai số dọc RMS tăng từ 5,1° lên 7,2°, vì vật đã đi chỗ khác.
 
 ## 3.8 Object chỉ đọc
 

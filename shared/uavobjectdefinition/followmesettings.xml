@@ -13,6 +13,7 @@
         <field name="PitchKd" units="(deg/s)/(deg/s)" type="float" elements="1" defaultvalue="0.5" description="ElevationControl = Pitch: rate of change of the pitch setpoint per deg/s of vertical movement of the object, 1 to move along with it, 0 to disable"/>
         <field name="MaxPitchRate" units="deg/s" type="float" elements="1" defaultvalue="15" description="ElevationControl = Pitch: maximum rate of change of the pitch setpoint"/>
         <field name="MaxPitch" units="deg" type="float" elements="1" defaultvalue="15" description="ElevationControl = Pitch: maximum pitch setpoint, up or down"/>
+        <field name="PitchHoldTime" units="ms" type="uint16" elements="1" defaultvalue="2000" description="ElevationControl = Pitch: how long the pitch setpoint is kept after the object counts as lost, see TrackTimeout, so that a short loss does not swing the vehicle to level and back. After that it returns to level. 0: return to level at once. In free flight the vehicle keeps accelerating while it is tilted. A descent of LostAction ends the hold"/>
         <field name="ElevationKp" units="(m/s)/deg" type="float" elements="1" defaultvalue="0.03" description="ElevationControl = Climb: climb rate command per degree of vertical angle to the object"/>
         <field name="ElevationTd" units="s" type="float" elements="1" defaultvalue="0.4" description="ElevationControl = Climb: derivative time, the climb rate command is ElevationKp * (angle + ElevationTd * angular rate). Higher damps more but passes more noise"/>
         <field name="ElevationDeadband" units="deg" type="float" elements="1" defaultvalue="2" description="ElevationControl = Climb: no climb or descent within this angle"/>
@@ -21,7 +22,7 @@
         <field name="MinConfidence" units="" type="float" elements="1" defaultvalue="0.4"/>
         <field name="TrackTimeout" units="ms" type="uint16" elements="1" defaultvalue="300" description="the object counts as lost when no new tracking frame arrives within this time"/>
         <field name="LostTimeout" units="ms" type="uint16" elements="1" defaultvalue="10000" description="time after losing the object before LostAction is applied"/>
-        <field name="LostAction" units="" type="enum" elements="1" options="Hover,Descend" defaultvalue="Hover" description="Hover: stay level, hold heading and altitude. Descend: descend until landed. Neither changes the thrust when it comes from the stick, see ThrustSource"/>
+        <field name="LostAction" units="" type="enum" elements="1" options="Hover,Descend" defaultvalue="Hover" description="Hover: stay level, hold heading and altitude, see also PitchHoldTime. Descend: descend until landed. Neither changes the thrust when it comes from the stick, see ThrustSource"/>
         <field name="LostDescentRate" units="m/s" type="float" elements="1" defaultvalue="0.3"/>
         <access gcs="readwrite" flight="readwrite"/>
         <telemetrygcs acked="true" updatemode="onchange" period="0"/>

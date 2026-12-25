@@ -50,6 +50,7 @@ Tài liệu liên quan:
 | FC vào FollowMe, báo Tracking với tracker thật | Đã thấy trên board, với firmware cũ hơn |
 | Bám mượt, bù độ trễ, bộ lọc, `Pitch` PD | **Chỉ mô phỏng** |
 | `ThrustSource` = `Stick` | **Chỉ mô phỏng**, chưa nạp; test FM-29 chưa chạy |
+| Giữ pitch khi mất vật (`PitchHoldTime`) | **Chỉ mô phỏng**, chưa nạp; test FM-30 chưa chạy |
 | Tuổi ảnh từ Pi (`Age`) | Mới thử mã hoá trên máy tính, chưa chạy với camera thật |
 | `CameraFOV` 54/41, `CameraTilt`, `CameraDelay` 180 ms | **Chưa đo** |
 | INT-01 (chiều trục ảnh) | Yaw đã xác nhận bằng xoay tay; test chưa hoàn tất |

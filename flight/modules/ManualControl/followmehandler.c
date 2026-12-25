@@ -248,13 +248,18 @@ void followMeHandler(bool newinit)
         status.State = (fresh) ? FOLLOWMESTATUS_STATE_LOST : FOLLOWMESTATUS_STATE_NODATA;
 
         // level, hold heading and altitude, after LostTimeout optionally descend until landed
-        if (settings.LostAction == FOLLOWMESETTINGS_LOSTACTION_DESCEND &&
-            ((now - fm.trackedTime) * portTICK_RATE_MS) > settings.LostTimeout) {
-            climbRate = -fabsf(settings.LostDescentRate);
+        uint32_t lostTime = (now - fm.trackedTime) * portTICK_RATE_MS;
+        if (settings.LostAction == FOLLOWMESETTINGS_LOSTACTION_DESCEND && lostTime > settings.LostTimeout) {
+            climbRate   = -fabsf(settings.LostDescentRate);
+        } else if (settings.ElevationControl == FOLLOWMESETTINGS_ELEVATIONCONTROL_PITCH &&
+                   lostTime <= (uint32_t)settings.TrackTimeout + settings.PitchHoldTime) {
+            // stay tilted for a while, the object is most likely still there. Otherwise every short loss
+            // swings the vehicle to level and back. Never descend like this
+            pitchTarget = fm.pitchCmd;
         }
     }
 
-    // move the pitch setpoint smoothly, it returns to level when the object is lost
+    // move the pitch setpoint smoothly, it returns to level when the object stays lost
     float dT = fminf((float)((now - fm.lastRunTime) * portTICK_RATE_MS) * 1e-3f, PITCH_DT_MAX);
     fm.lastRunTime = now;
     pitchTarget    = boundf(pitchTarget, -settings.MaxPitch, settings.MaxPitch);

@@ -31,7 +31,8 @@ Cấu hình: `ElevationControl` = `Pitch`, `ThrustSource` = `Stick`.
 4. Gạt sang Pos3. Kiểm tra `FollowMeStatus.State` = Tracking.
 5. Đưa ga lên **từ từ**. Ở ga min motor đứng yên, quad không xoay và không nghiêng; đó là đúng thiết kế.
 6. Giữ ga cố định, di chuyển bóng chậm. Bóng sang phải thì quad quay phải; bóng lên cao thì mũi ngẩng lên. **Ngược chiều thì hạ ga ngay.**
-7. Kết thúc: ga về min, disarm, rồi mới lại gần.
+7. Che bóng rồi bỏ ra: quad ngừng quay và giữ góc nghiêng khoảng 2 s, sau đó mới về ngang. Đó là đúng thiết kế (`PitchHoldTime`).
+8. Kết thúc: ga về min, disarm, rồi mới lại gần.
 
 Không dùng `Climb` hay `ThrustSource` = `AltitudeHold` trên khung: khung không cho lên xuống nên vòng độ cao đẩy ga tới giới hạn (0,9 hoặc 0,2).
 
@@ -66,7 +67,7 @@ Trước khi bật lại bộ phát sau khi mất sóng, đưa cần ga về min
 
 | Tình huống | Quad làm gì | Phi công làm gì |
 |---|---|---|
-| Mất bóng, hoặc Pi/UART hỏng | Ngừng quay, về ngang. `Climb`: giữ độ cao. `Stick`: ga vẫn theo cần | Đợi bám lại, hoặc thoát như 7.3 |
+| Mất bóng, hoặc Pi/UART hỏng | Ngừng quay. `Climb`: thân ngang, giữ độ cao. `Pitch`: **giữ góc nghiêng** thêm `PitchHoldTime` (2 s) rồi về ngang; `Stick`: ga vẫn theo cần | Đợi bám lại, hoặc thoát như 7.3. Trên khung: hạ ga nếu cần dừng ngay |
 | Tracker bám nhầm vật khác | Bám theo vật đó, FC không biết là sai | Thoát ngay |
 | `LostAction` = `Descend` đã chạm đất | Vẫn armed, motor quay ở mức thấp | Disarm ngay |
 | Mất RC | Theo [bảng failsafe](06-cai-dat-cau-hinh.md#65-failsafe-khi-mất-rc) | Đưa ga về vị trí an toàn trước khi bật lại bộ phát |

@@ -56,6 +56,7 @@ Bật GPSAssist cho vị trí FollowMe thì alarm SystemConfiguration thành Cri
 | `ThrustSource` | `Stick` | Không có tác dụng |
 | `CameraFOV` | Theo camera thật | Theo camera thật |
 | `CameraTilt` | Theo góc gắn thật | Theo góc gắn thật |
+| `PitchHoldTime` | 2000 ms (mặc định). Dài hơn khoảng mất bóng thường gặp | Không có tác dụng ở `Climb` |
 | `LostAction` | `Hover` | `Hover` cho các lần bay đầu |
 | `AltitudeWindow.Climb` | Không có tác dụng | ≤ chiều cao trần − độ cao vào mode − 1 m |
 | Còn lại | Mặc định | Mặc định |

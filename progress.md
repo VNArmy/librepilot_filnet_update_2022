@@ -4,6 +4,27 @@ Nhánh: `ubuntu24-qt515-osgearth`, tách từ `master` @ `35e84b70` ("update OSG
 
 ## Nhật ký phiên
 
+### 2026-12-25: Giữ góc pitch khi mất bóng ngắn (`PitchHoldTime`)
+
+- Theo yêu cầu người dùng: khi mất bóng ngắn thì giữ góc pitch thay vì về ngang ngay, thời gian giữ cấu hình được.
+- Thêm `FollowMeSettings.PitchHoldTime` (ms, mặc định **2000**, 0 = về ngang ngay như trước). Tính từ lúc bị coi là mất vật, nên mặc định pitch đứng yên tới 0,3 + 2 = 2,3 s sau lần cuối thấy bóng. Có tác dụng ở cả `Lost` lẫn `NoData`.
+- Quyết định và giả định:
+  - Mặc định 2000 ms do Claude chọn: phủ được khoảng trống khoảng 1 s khi companion ở DETECTING, và mất bóng tới 2 s. Người dùng chưa xác nhận con số này.
+  - `LostAction` = `Descend` bắt đầu hạ thì hết giữ, để không hạ độ cao khi thân nghiêng.
+  - `Climb` không đổi. Yaw khi mất bóng không đổi (dừng quay).
+- Code: `followmehandler.c`, `followmesettings.xml`.
+- Kiểm tra trên máy tính, **chưa nạp và chưa thử trên board**:
+  - So handler cũ và mới trên 300 chuỗi đầu vào ngẫu nhiên mỗi loại: `PitchHoldTime` = 0, `Climb`, và `Pitch` khi không mất bóng đều giống hệt từng bit. Chỉ `Pitch` lúc mất bóng là khác.
+  - 4294 lần giữ: điểm đặt trôi thêm không quá `MaxPitchRate` x 0,15 s (đà còn lại lúc mất bóng) rồi đứng yên; không lần nào vừa giữ vừa hạ độ cao.
+  - Mô phỏng, camera nghiêng 12,5°, bóng đứng yên, mất 0,5 / 1 / 2 / 3 s: thân lắc 2,6 / 6,0 / 9,9 / 11,7° như trước, giờ là 0 / 0 / 0 / 5,6°.
+  - Mặt trái: bóng chạy lên xuống nhanh quanh đường ngang (±8°, chu kỳ 8 s), mất 2 s thì sai số dọc RMS tăng từ 5,1° lên 7,2°. Bay tự do thì quad còn tăng tốc trong lúc giữ nghiêng (15°: khoảng 2,6 m/s²).
+  - Build không lỗi: `fw_omnibusf4v3` (opfw 255 000 byte), `fw_revolution` (285 068 byte). Unit test parser 12/12.
+  - GCS Windows (`D:/librepilot-win`, chép thêm `followmesettings.xml`): build được, `FollowMeSettings` cùng ID với firmware, mở thử không nối board chạy và thoát với mã 0.
+  - Lần build GCS đầu hỏng ở bước link và để lại `UAVObjects.dll` 0 byte; đã build lại với `-j1`. Nguyên nhân nhiều khả năng là ổ C: đầy (còn dưới 1 MB) nên pagefile không tăng được. **Cần dọn ổ C:** trước khi build lần sau.
+- `FollowMeSettings` có ID mới `0x3CA5FD9A`: phải dùng firmware và GCS mới cùng nhau, và giá trị đã lưu trên board về mặc định.
+- Cập nhật `docs/` (trang 3, 6, 7, 8, mục lục), `testcases-followme.md` (FM-28, thêm FM-30), và bài báo (luật khi mất vật, Hình 8, Bảng 8, số liệu mục 5.6, PDF).
+- Việc tiếp theo: nạp firmware, chạy FM-30 khi tháo cánh, rồi thử trên khung xem pitch còn lắc khi mất bóng không. Ghi khoảng mất bóng thật để chỉnh `PitchHoldTime`.
+
 ### 2026-12-25: Góc gắn camera 10-15°
 
 - Người dùng cho biết camera gắn nghiêng 10-15° so với thân, chưa nói lên hay xuống. Các kết quả dưới đây là mô phỏng `followmehandler.c` với góc 12,5°, chưa đo trên board.
@@ -12,7 +33,7 @@ Nhánh: `ubuntu24-qt515-osgearth`, tách từ `master` @ `35e84b70` ("update OSG
   - Bóng ngang tầm camera thì quad phải nghiêng đúng bằng góc gắn (camera nhìn lên: chúc mũi). `MaxPitch` 15 chỉ còn dư 0-5° về phía đó; bóng thấp hơn camera 4° (camera nhìn lên 12,5°) là chạm giới hạn, không về tâm.
   - Mất bóng quá `TrackTimeout` thì điểm đặt pitch về ngang rồi quay lại. Bóng đứng yên, mất 0,5 / 1 / 2 s: pitch lắc 2,5 / 5,8 / 9,8°. Camera gắn 0° thì không lắc. Companion đã từng có khoảng trống khoảng 1 s khi DETECTING, nên đây là một nghi vấn nữa cho dao động pitch trên khung, chưa kiểm chứng.
 - Cách đo `CameraTilt` trên GCS (disarm, FollowMe, `Pitch`): bóng ngay trước camera, cùng độ cao ống kính, cách khoảng 3 m. `CameraTilt` = −(`FollowMeStatus.ElevationError` + `AttitudeState.Pitch`). Phụ thuộc `CameraFOV.Vertical` đúng.
-- Khuyến nghị: gắn camera song song với thân. Nếu không được: `MaxPitch` 25 (trong giới hạn khung cho phép), và sửa firmware để giữ góc pitch khi mất bóng ngắn. Chờ người dùng chọn, chưa sửa code.
+- Khuyến nghị: gắn camera song song với thân. Nếu không được: `MaxPitch` 25 (trong giới hạn khung cho phép), và sửa firmware để giữ góc pitch khi mất bóng ngắn. (Cập nhật cùng ngày: đã sửa firmware, xem mục `PitchHoldTime`.)
 
 ### 2026-12-25: Bài báo về FollowMe `Pitch` (bám cả X và Y)
 
