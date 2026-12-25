@@ -62,7 +62,7 @@ for a, k in zip(ax, 'xy'):
 ax[1].set_xlabel('Sai số khai báo trễ δ (s)'); f.legend(*ax[0].get_legend_handles_labels(), loc='outside lower center', ncol=2); save(f, 'h6-on-dinh')
 
 # hinh 7: danh doi
-f, ax = plt.subplots(2, 1, figsize=(W, 4.7), layout='constrained')
+f, ax = plt.subplots(2, 1, figsize=(W, 4.2), layout='constrained')
 for a, k, dk, ak, tk in ((ax[0], 'x', .2, .5, [1, 2, 5, 10, 20]), (ax[1], 'y', .5, 1, [.2, .5, 1, 2, 5])):
     P = [q for q in R['pareto'] if q['axis'] == k]
     sc = a.scatter([q['acc'] for q in P], [q['rms'] for q in P], c=[min(q['over'], 6) for q in P], s=[{.15: 12, .25: 24, .4: 40}[q['ft']] for q in P], cmap='viridis_r', lw=.3, edgecolors='k', vmin=0, vmax=6)
@@ -72,7 +72,7 @@ for a, k, dk, ak, tk in ((ax[0], 'x', .2, .5, [1, 2, 5, 10, 20]), (ax[1], 'y', .
 ax[1].set_xlabel('Gia tốc của lệnh khi vật đứng yên (°/s², RMS)'); f.colorbar(sc, ax=ax, shrink=.7).set_label('Vọt lố trường hợp xấu (°)'); save(f, 'h7-danh-doi')
 
 # hinh 8: tan so khung va che khuat
-f, ax = plt.subplots(2, 1, figsize=(W, 4.3), layout='constrained')
+f, ax = plt.subplots(2, 1, figsize=(W, 3.6), layout='constrained')
 q = R['fps']; a = ax[0]
 for k, c, mk, l in (('rmsx', C[0], 'o', 'X'), ('rmsy', C[1], 's', 'Y'), ('off', C[4], '^', 'Tổng')):
     a.errorbar([z['fps'] for z in q], [z[k][0] for z in q], [z[k][1] for z in q], fmt=mk + '-', ms=3.5, color=c, capsize=2, label=l)
@@ -80,10 +80,11 @@ a.axvspan(1.8, 3.6, color=C[3], alpha=.15, lw=0); a.text(1.88, .5, 'chu kỳ ả
 a.set(xlabel='Tần số ảnh (Hz)', ylabel='Sai số bám (°, RMS)', title='(a)', xlim=(1.8, 34), ylim=(0, 13)); a.legend(ncol=3, loc='upper right')
 a = ax[1]; z = T['occ'][1]; a.plot(z[:, t_], z[:, AZ], ':', color=C[0], lw=1); a.plot(z[:, t_], z[:, EL], ':', color=C[1], lw=1)
 a.plot(z[:, t_], z[:, YAW], '-', color=C[0], label='yaw ψ'); a.plot(z[:, t_], z[:, PIT], '-', color=C[1], label='pitch θ')
-a.axvspan(12, 13.5, color='k', alpha=.08, lw=0); a.set(xlabel='Thời gian (s)', ylabel='Góc (°)', xlim=(9, 20), ylim=(-17, 23), title='(b)'); a.legend(ncol=2, loc='upper right'); save(f, 'h8-khung-hinh')
+z = T['occ'][2]; a.plot(z[:, t_], z[:, PIT], '--', color=C[1], lw=1, label='θ, không giữ')
+a.axvspan(11, 12.5, color='k', alpha=.08, lw=0); a.set(xlabel='Thời gian (s)', ylabel='Góc (°)', xlim=(9, 20), ylim=(-17, 23), title='(b)'); a.legend(ncol=2, loc='upper right'); save(f, 'h8-khung-hinh')
 
 # hinh 9: bay tu do
-f, a = plt.subplots(figsize=(W, 2.5), layout='constrained')
+f, a = plt.subplots(figsize=(W, 2.25), layout='constrained')
 for z, l, c, s in zip(T['free'], ('vật cao hơn 1 m', 'cao hơn 0,3 m', 'cùng độ cao', 'thấp hơn 0,3 m', 'thấp hơn 1 m', 'cùng độ cao, ra xa 0,5 m/s'), [C[1], C[3], C[4], C[2], C[0], 'k'], ['-', '--', '-', '--', '-', ':']):
     z = z['trace']; a.plot(z[:, t_], z[:, DIST], s, color=c, label=l)
 a.set(xlabel='Thời gian (s)', ylabel='Khoảng cách ngang (m)', xlim=(0, 6), ylim=(0, 12)); a.legend(fontsize=7.3, loc='upper left', labelspacing=.25); save(f, 'h9-bay-tu-do')

@@ -1,11 +1,11 @@
 #!/bin/sh
 # Bien dich mo phong. Can: gcc, va header UAVObject da sinh (make fw_omnibusf4v3 hoac make uavobjects_flight).
-# Dung: ./build.sh [thu muc ket qua]
+# Dung: ./build.sh [thu muc ket qua]. Dat UAVO neu header nam o thu muc khac.
 set -e
 cd "$(dirname "$0")"
 ROOT=../../..
 OUT=${1:-_build}
-UAVO=$ROOT/build/firmware/uavobjects
+UAVO=${UAVO:-$ROOT/build/firmware/uavobjects}
 mkdir -p "$OUT/inc"
 grep -E '^    data\.' $UAVO/followmesettings.c > "$OUT/defaults.inc"
 # ban sao nguyen van; manualcontrol.h that keo theo ca PiOS nen thay bang header rong

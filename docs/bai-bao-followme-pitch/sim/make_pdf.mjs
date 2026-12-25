@@ -20,8 +20,8 @@ const i = h.indexOf('<h2>1.'); // tieu de + tom tat mot cot
 h = `<header>${h.slice(0, i)}</header><main>${h.slice(i)}</main>`.replace(/<h2>(Tài liệu tham khảo)<\/h2>([\s\S]*)<\/main>/, '<h2>$1</h2><div class="ref">$2</div></main>');
 writeFileSync(out, `<!doctype html><html lang="vi"><meta charset="utf-8"><title>FollowMe-Pitch</title>
 <link rel="stylesheet" href="${pathToFileURL(resolve(mods, 'node_modules/katex/dist/katex.min.css'))}"><style>
-@page{size:A4;margin:17mm 15mm 18mm;@bottom-center{content:counter(page);font:9pt "Times New Roman"}}
-body{font:10pt/1.25 "Times New Roman",serif;margin:0;color:#000}
+@page{size:A4;margin:15mm 15mm 16mm;@bottom-center{content:counter(page);font:9pt "Times New Roman"}}
+body{font:10pt/1.22 "Times New Roman",serif;margin:0;color:#000}
 header{margin:0 0 5mm}h1{font-size:17pt;line-height:1.2;text-align:center;margin:0 6mm 4mm}header>p:nth-of-type(-n+2){text-align:center;margin:1mm}
 header h2{font-size:10pt;margin:3mm 12mm 1mm}header p{margin:1mm 12mm;text-align:justify;font-size:9.3pt}
 main{columns:2;column-gap:7mm;text-align:justify;hyphens:none}h2{font-size:11.5pt;margin:4mm 0 1.5mm;break-after:avoid;text-align:left}h3{font-size:10pt;font-style:italic;margin:3mm 0 1mm;break-after:avoid;text-align:left}
@@ -30,5 +30,5 @@ figure{margin:2mm 0 3mm;break-inside:avoid;text-align:center}figure img{width:10
 figcaption{font-size:8.6pt;line-height:1.2;text-align:left;margin-top:1mm}.wide figcaption{text-align:center}
 .tb{break-inside:avoid;margin:2mm 0 3mm}.cap{font-size:8.6pt;text-align:left;margin-bottom:1mm}table{width:100%;border-collapse:collapse;font-size:8.5pt;line-height:1.2;border-top:1pt solid;border-bottom:1pt solid;text-align:left}
 th{border-bottom:.5pt solid;font-weight:bold}td,th{padding:.7mm 1mm;vertical-align:top}td:first-child{white-space:nowrap}
-.katex{font-size:1.04em}.katex-display{margin:1.6mm 0}.katex-display>.katex{font-size:.98em}code{font:8.6pt Consolas,monospace}.ref{font-size:8.5pt;line-height:1.2}.ref p{padding-left:5mm;text-indent:-5mm;margin-bottom:.5mm}
+.katex{font-size:1.04em}.katex-display{margin:1.6mm 0}.katex-display>.katex{font-size:.98em}code{font:8.6pt Consolas,monospace}.ref{font-size:8.3pt;line-height:1.15}.ref p{padding-left:5mm;text-indent:-5mm;margin-bottom:.5mm}
 </style>${h}</html>`);

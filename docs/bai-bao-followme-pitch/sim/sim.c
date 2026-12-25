@@ -68,6 +68,7 @@ static struct {
     double roll;                       /* 0: khung thu khoa roll; 1: roll tu do, vong tu the giu 0 */
     double free, dist, dh, vox, voy;   /* 1: bay tu do o do cao ly tuong; vat cach dist, cao hon dh, chay vox (ra xa), voy (ngang), m, m/s */
     double ykp, ykd, kp, kd, ft, delay;/* < 0: giu mac dinh cua firmware */
+    double hold;                       /* PitchHoldTime, s; < 0: giu mac dinh cua firmware */
 } P;
 static const struct { const char *n; double *v; double d; } par[] = {
 #define A(x, d) { #x, &P.x, d }
@@ -76,7 +77,7 @@ static const struct { const char *n; double *v; double d; } par[] = {
     A(tstep, 1e9), A(dstepx, 0), A(dstepy, 0), A(lat, 0.2), A(latj, 0), A(age, 1), A(ageerr, 0), A(fps, 8), A(jit, 0.15), A(px, 0),
     A(drop, 0), A(occ0, -1), A(occ1, -1), A(g, 1), A(tilt, 0), A(tiltset, 0), A(kpa, 2.5), A(tauq, 0.08), A(taur, 0.15), A(roll, 0),
     A(free, 0), A(dist, 3), A(dh, 0), A(vox, 0), A(voy, 0),
-    A(ykp, -1), A(ykd, -1), A(kp, -1), A(kd, -1), A(ft, -1), A(delay, -1),
+    A(ykp, -1), A(ykd, -1), A(kp, -1), A(kd, -1), A(ft, -1), A(delay, -1), A(hold, -1),
 };
 #define NPAR (sizeof par / sizeof par[0])
 
@@ -144,6 +145,7 @@ static void run(void)
     if (P.kd >= 0) { fs.PitchKd = P.kd; }
     if (P.ft >= 0) { fs.FilterTime = P.ft; }
     if (P.delay >= 0) { fs.CameraDelay = P.delay * 1000 + 0.5; }
+    if (P.hold >= 0) { fs.PitchHoldTime = P.hold * 1000 + 0.5; }
 
     for (long ms = 0; ms < P.T * 1000; ms++) {
         double t = ms * 1e-3, E, Az, X, Y, off;

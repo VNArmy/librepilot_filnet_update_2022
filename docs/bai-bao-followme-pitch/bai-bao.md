@@ -113,7 +113,7 @@ $$u=\operatorname{sat}\!\big(K_p^{\theta}(\theta^*-\theta_c)+K_d^{\theta}\,\hat\
 
 $$\tau_r\ddot\theta_c+\dot\theta_c=u,\qquad |\theta_c|\le\theta_{\max} \tag{9}$$
 
-Khâu trễ $\tau_r$ ngăn điểm đặt đổi vận tốc đột ngột mỗi khi có ảnh mới. Khi mất vật, $\theta^*$ và $\hat\omega_E$ được đặt về 0 và thân trở về ngang theo cùng luật này.
+Khâu trễ $\tau_r$ ngăn điểm đặt đổi vận tốc đột ngột mỗi khi có ảnh mới. Khi mất vật, $\hat\omega_E$ được đặt về 0 và điểm đặt được giữ nguyên ($\theta^*=\theta_c$) trong thời gian $T_h$, vì vật nhiều khả năng vẫn ở gần chỗ cũ. Hết thời gian này mà chưa thấy lại vật thì $\theta^*=0$ và thân trở về ngang theo cùng luật trên.
 
 **Bảng 2. Tham số mặc định của bộ điều khiển và giả định của mô phỏng.**
 
@@ -124,6 +124,7 @@ Khâu trễ $\tau_r$ ngăn điểm đặt đổi vận tốc đột ngột mỗi
 | $K_p^{\theta}$, $K_d^{\theta}$ | Hệ số kênh Y | 1,0 s⁻¹; 0,5 |
 | $\dot\theta_{\max}$, $\theta_{\max}$ | Giới hạn điểm đặt pitch | 15 °/s; 15° |
 | $\tau_r$ | Khâu trễ tốc độ điểm đặt | 0,15 s |
+| $T_h$ | Thời gian giữ pitch khi mất vật | 2 s |
 | $T_f$ | Hằng số bộ lọc, chung hai kênh | 0,25 s |
 | $\Phi_h$, $\Phi_v$ | FOV danh định | 54°; 41° |
 | $K_\theta$, $K_\phi$ | Hệ số vòng tư thế (mặc định firmware) | 2,5 s⁻¹ |
@@ -294,11 +295,21 @@ Bộ A bám tốt hơn ở cả hai kênh, với giá là gia tốc lệnh do nh
 
 ### 5.6 Tần số ảnh và mất vật
 
-Sai số tổng chỉ giảm từ 8,11° ở 8 Hz xuống 8,03° ở 30 Hz (Hình 8a), phù hợp với phân tích nguồn gốc sai số ở trên. Ngược lại, dưới 4 Hz chu kỳ ảnh vượt ngưỡng mất vật 300 ms và bộ điều khiển liên tục rơi khỏi trạng thái bám: sai số tổng lên 10,8° ở 3 Hz và 12,1° ở 2 Hz, trong khi đứng yên hoàn toàn cho khoảng 12°. Ngưỡng này có ý nghĩa thực tế: trên thiết bị, giai đoạn phát hiện vật trước khi khoá chỉ đạt khoảng 1 Hz.
+Sai số tổng chỉ giảm từ 8,11° ở 8 Hz xuống 8,03° ở 30 Hz (Hình 8a), phù hợp với phân tích nguồn gốc sai số ở trên. Ngược lại, dưới 4 Hz chu kỳ ảnh vượt ngưỡng mất vật 300 ms và bộ điều khiển liên tục rơi khỏi trạng thái bám: sai số tổng lên 10,9° ở 3 Hz và 12,6° ở 2 Hz, trong khi đứng yên hoàn toàn cho khoảng 12°. Ngưỡng này có ý nghĩa thực tế: trên thiết bị, giai đoạn phát hiện vật trước khi khoá chỉ đạt khoảng 1 Hz.
 
-![Hình 8. (a) Sai số bám elip theo tần số ảnh. (b) Góc thân khi vật bị che 1,5 s từ t = 12 s (vùng xám); đường chấm là góc của vật.](hinh/h8-khung-hinh.svg)
+![Hình 8. (a) Sai số bám elip theo tần số ảnh. (b) Góc thân khi vật bị che 1,5 s từ t = 11 s (vùng xám). Đường chấm: góc của vật; đường đứt: pitch khi không giữ góc.](hinh/h8-khung-hinh.svg)
 
-Mất ngẫu nhiên 20% số khung làm sai số tổng tăng nhẹ lên 8,54°, nhưng gia tốc lệnh tăng từ 15 lên 39 °/s² ở kênh X và từ 4,2 lên 7,5 °/s² ở kênh Y do các lần mất nhiều khung liên tiếp. Khi vật bị che 1,5 s, hai kênh phản ứng khác nhau (Hình 8b): yaw dừng và giữ hướng cuối, còn pitch về ngang; khi thấy lại vật, cả hai bám lại êm.
+Mất ngẫu nhiên 20% số khung làm sai số tổng tăng nhẹ lên 8,60°, nhưng gia tốc lệnh tăng từ 15 lên 39 °/s² ở kênh X và từ 4,2 lên 5,9 °/s² ở kênh Y do các lần mất nhiều khung liên tiếp. Khi vật bị che 1,5 s, cả hai kênh giữ hướng cuối rồi bám lại êm (Hình 8b).
+
+Giữ pitch có lợi hay không tuỳ chuyển động của vật (Bảng 8). Với vật đứng yên, giữ góc loại bỏ hẳn cú lắc của thân nếu vật mất không quá $T_h$ + 0,3 s. Với vật chạy elip quanh đường ngang, giữ góc làm sai số tăng, vì vật rời khỏi hướng cũ còn đường ngang là vị trí trung bình của nó. Mặc định 2 s được chọn cho vật chuyển động chậm trên khung thử.
+
+**Bảng 8. Ảnh hưởng của $T_h$ khi mất vật.** Đứng yên ở 10°: độ lắc của thân. Elip: sai số RMS kênh Y từ lúc mất tới 2 s sau khi thấy lại, gộp 16 pha.
+
+| Mất vật | Đứng yên, $T_h$ = 0 / 1 / 2 s | Elip, $T_h$ = 0 / 1 / 2 s |
+|---|---|---|
+| 0,5 s | 1,8° / 0° / 0° | 4,9° / 5,3° / 5,3° |
+| 1 s | 4,6° / 0° / 0° | 4,9° / 5,9° / 5,9° |
+| 2 s | 8,0° / 4,6° / 0° | 5,1° / 6,2° / 7,2° |
 
 ### 5.7 Giới hạn khi bay tự do
 

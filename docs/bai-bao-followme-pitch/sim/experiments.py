@@ -121,9 +121,17 @@ KE = ('rmsx', 'rmsy', 'off', 'accx', 'accy', 'trk')
 R['fps'] = [dict(fps=q, **pick(mc(dict(ELL, **REAL, fps=q), 20), *KE)) for q in (2, 3, 4, 5, 6, 8, 12, 20, 30)]
 R['drop'] = [dict(drop=q, **pick(mc(dict(ELL, **REAL, drop=q), 20), *KE)) for q in (0, .1, .2, .3, .5, .7)]
 tr = lambda **k: run([dict(trace=1, **k)])[0]
+# giu goc pitch khi mat vat trong thoi gian ngan: vat bi che tu 12 s trong d giay, giu h giay (0: ve ngang ngay)
+HOLDS, LOSS = (0, 1, 2), (.5, 1, 1.5, 2, 3)
+def loss(c, d, h, t0=12): return dict(c, jit=0, trace=1, occ0=t0, occ1=t0 + d, T=t0 + d + 4, hold=h)
+q = iter(run([loss(dict(el=10), d, h) for d in LOSS for h in HOLDS]))                          # vat dung yen: than lac bao nhieu
+R['hold_still'] = [dict(mat=d, giu=h, lac=float(np.ptp(z[z[:, 0] >= 12, 4]))) for d in LOSS for h in HOLDS for z in [next(q)['trace']]]
+PH = [12 + 8 * i / 16 for i in range(16)]                                                     # vat chay elip: 16 pha, sai so kenh Y tu luc mat toi 2 s sau khi thay lai
+q = iter(run([loss(ELL, d, h, t) for d in LOSS for h in HOLDS for t in PH]))
+R['hold_ell'] = [dict(mat=d, giu=h, rmsy=float(np.sqrt(np.mean(np.concatenate([(z[k, 2] - z[k, 4]) ** 2 for t in PH for z in [next(q)['trace']] for k in [(z[:, 0] >= t) & (z[:, 0] <= t + d + 2)]]))))) for d in LOSS for h in HOLDS]
 FREE = [dict(dh=1), dict(dh=.3), dict(dh=0), dict(dh=-.3), dict(dh=-1), dict(dh=0, vox=.5), dict(dh=0, voy=.5)]
 T = dict(step={v: tr(**STEP, jit=0, lat=.35, T=10, **p)['trace'] for v, p in VAR.items()},
-         ell=[tr(**ELL, jit=0, T=26, **p)['trace'] for p in ({}, NEW)], occ=[tr(**ELL, jit=0, occ0=12, occ1=12 + d, T=22)['trace'] for d in (.25, 1.5)],
+         ell=[tr(**ELL, jit=0, T=26, **p)['trace'] for p in ({}, NEW)], occ=[tr(**ELL, jit=0, occ0=11, occ1=11 + d, T=22, **k)['trace'] for d, k in ((.25, {}), (1.5, {}), (1.5, dict(hold=0)))],
          free=[tr(free=1, roll=1, az=10, dist=3, T=6, warm=2, jit=0, **c) for c in FREE])
 R['free'] = [dict(c, **pick(r, 'tend', 'd', 'v', 'rmsx', 'rollmax')) for c, r in zip(FREE, T['free'])]
 json.dump(R, open(os.path.join(out, 'ket-qua.json'), 'w'), indent=1, default=float)
