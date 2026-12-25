@@ -4,6 +4,16 @@ Nhánh: `ubuntu24-qt515-osgearth`, tách từ `master` @ `35e84b70` ("update OSG
 
 ## Nhật ký phiên
 
+### 2026-12-25: Góc gắn camera 10-15°
+
+- Người dùng cho biết camera gắn nghiêng 10-15° so với thân, chưa nói lên hay xuống. Các kết quả dưới đây là mô phỏng `followmehandler.c` với góc 12,5°, chưa đo trên board.
+- **Sửa lại điều đã nói với người dùng:** `CameraTilt` đặt sai không làm bóng lệch khỏi tâm ở `Pitch` (thử 12,5, 0 và −12,5: bóng đều về tâm). Nó chỉ ảnh hưởng nhỏ khi bóng lệch ngang, khớp với nhận xét 3 trong bài báo.
+- Góc gắn thật thì có ảnh hưởng, đặt `CameraTilt` đúng cũng không bỏ được:
+  - Bóng ngang tầm camera thì quad phải nghiêng đúng bằng góc gắn (camera nhìn lên: chúc mũi). `MaxPitch` 15 chỉ còn dư 0-5° về phía đó; bóng thấp hơn camera 4° (camera nhìn lên 12,5°) là chạm giới hạn, không về tâm.
+  - Mất bóng quá `TrackTimeout` thì điểm đặt pitch về ngang rồi quay lại. Bóng đứng yên, mất 0,5 / 1 / 2 s: pitch lắc 2,5 / 5,8 / 9,8°. Camera gắn 0° thì không lắc. Companion đã từng có khoảng trống khoảng 1 s khi DETECTING, nên đây là một nghi vấn nữa cho dao động pitch trên khung, chưa kiểm chứng.
+- Cách đo `CameraTilt` trên GCS (disarm, FollowMe, `Pitch`): bóng ngay trước camera, cùng độ cao ống kính, cách khoảng 3 m. `CameraTilt` = −(`FollowMeStatus.ElevationError` + `AttitudeState.Pitch`). Phụ thuộc `CameraFOV.Vertical` đúng.
+- Khuyến nghị: gắn camera song song với thân. Nếu không được: `MaxPitch` 25 (trong giới hạn khung cho phép), và sửa firmware để giữ góc pitch khi mất bóng ngắn. Chờ người dùng chọn, chưa sửa code.
+
 ### 2026-12-25: Bài báo về FollowMe `Pitch` (bám cả X và Y)
 
 - Theo yêu cầu người dùng, viết bài theo dạng báo khoa học: `docs/bai-bao-followme-pitch/` (`bai-bao.pdf` 8 trang, nguồn `bai-bao.md`, hình, mã mô phỏng). Tên tác giả và đơn vị để trống chờ điền. Không sửa code firmware.
@@ -35,7 +45,7 @@ Nhánh: `ubuntu24-qt515-osgearth`, tách từ `master` @ `35e84b70` ("update OSG
   - Trên board: ghi `SystemAlarms.Alarm.Attitude`, `BaroSensor.Altitude`, `RevoSettings.FusionAlgorithm` khi không mở HITL (cách làm: `docs/08-xu-ly-su-co.md` mục 8.4).
   - Driver baro cho Omnibus: người dùng quyết định **chưa cần thêm** lúc này (2026-12-25). Repo có `pios_bmp280.c` nếu sau này cần; chưa xác nhận board dùng chip nào.
   - Các lệnh build trong tài liệu được đối chiếu với Makefile và nhật ký, không chạy lại.
-- Đã commit `docs/` ở cả hai repo, và code FollowMe mà tài liệu mô tả (hai commit: tuổi ảnh trong giao thức VisionTracker, rồi luật điều khiển). Chưa push, chưa flash.
+- Đã commit `docs/` ở cả hai repo, và code FollowMe mà tài liệu mô tả (hai commit: tuổi ảnh trong giao thức VisionTracker, rồi luật điều khiển). Repo này đã push lên origin; BalloonYolo chưa có remote. Chưa flash.
 - Còn lại ở BalloonYolo: phần code gửi tuổi ảnh (`balloon_track.py`, `balloon_web.py`, `vt_link.py`, `vt_protocol.py`) **chưa commit** và chưa chạy với camera thật. FC vẫn chạy được với companion cũ, khi đó dùng `CameraDelay`.
 
 ### 2026-12-24: FollowMe `Pitch` lấy ga từ cần ga (`ThrustSource`)
