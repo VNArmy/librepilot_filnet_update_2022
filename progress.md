@@ -19,7 +19,7 @@ Nhánh: `ubuntu24-qt515-osgearth`, tách từ `master` @ `35e84b70` ("update OSG
   - Tăng `PitchPI.Kp` 2,5 -> 4: sai số bám kênh Y giảm khoảng 12%, cần vòng tư thế thật chịu được.
   - Bay tự do với `Pitch`: giữ được hướng, không giữ được khoảng cách; bóng ra xa cùng độ cao thì quad đứng yên.
 - Còn mở: đo FOV ngang/dọc, độ trễ, nhiễu và đáp ứng vòng tốc độ yaw thật; lặp lại bước nhảy từng trục và hai trục, có và không bù trễ, trên khung; đối chiếu số trang của tài liệu [8] (Smith 1957) vì chưa tìm được nguồn xác nhận trực tuyến.
-- Đã commit bài báo và mã mô phỏng. Code FollowMe mà bài mô tả (`followmehandler.c`, `followmesettings.xml`...) **vẫn chưa commit**, nên từ bản đã commit chưa chạy lại được mô phỏng.
+- Đã commit bài báo, mã mô phỏng và code FollowMe mà bài mô tả.
 
 ### 2026-12-25: Bộ tài liệu `docs/`
 
@@ -35,7 +35,150 @@ Nhánh: `ubuntu24-qt515-osgearth`, tách từ `master` @ `35e84b70` ("update OSG
   - Trên board: ghi `SystemAlarms.Alarm.Attitude`, `BaroSensor.Altitude`, `RevoSettings.FusionAlgorithm` khi không mở HITL (cách làm: `docs/08-xu-ly-su-co.md` mục 8.4).
   - Driver baro cho Omnibus: người dùng quyết định **chưa cần thêm** lúc này (2026-12-25). Repo có `pios_bmp280.c` nếu sau này cần; chưa xác nhận board dùng chip nào.
   - Các lệnh build trong tài liệu được đối chiếu với Makefile và nhật ký, không chạy lại.
-- Đã commit `docs/` và `README.md` ở repo này. Chưa commit: code FollowMe mà tài liệu mô tả, phần sửa trong `testcases-followme.md` và `PROTOCOL.md` (đi cùng code), và `BalloonYolo/docs/`.
+- Đã commit `docs/` ở cả hai repo, và code FollowMe mà tài liệu mô tả (hai commit: tuổi ảnh trong giao thức VisionTracker, rồi luật điều khiển). Chưa push, chưa flash.
+- Còn lại ở BalloonYolo: phần code gửi tuổi ảnh (`balloon_track.py`, `balloon_web.py`, `vt_link.py`, `vt_protocol.py`) **chưa commit** và chưa chạy với camera thật. FC vẫn chạy được với companion cũ, khi đó dùng `CameraDelay`.
+
+### 2026-12-24: FollowMe `Pitch` lấy ga từ cần ga (`ThrustSource`)
+
+- Quyết định của người dùng: ở chế độ `Pitch`, ga lấy từ cần ga thay cho vòng giữ độ cao. Trên khung quad không lên xuống được nên vòng giữ độ cao đẩy ga tới giới hạn.
+- Thêm `FollowMeSettings.ThrustSource`: `Stick` (mặc định) hoặc `AltitudeHold`, chỉ có tác dụng khi `ElevationControl` = `Pitch`. `Climb` luôn dùng vòng giữ độ cao.
+- Với `Stick`, ga ra motor bằng đúng cần ga như ở Stabilized. Hệ quả:
+  - Cần ga ở min thì motor dừng, quad **không xoay và không nghiêng** theo bóng. Phải đưa ga lên.
+  - Để ga min quá `ArmedTimeout` (30 s) thì tự disarm; muốn arm lại phải gạt về Pos1 rồi gạt công tắc arm OFF, ON.
+  - Mất RC thì ga về `FailsafeChannel.Throttle` (−1), motor dừng. Trên khung là an toàn, bay tự do thì rơi.
+  - `LostAction` = `Descend` không có tác dụng.
+  - Arm bằng GCS Control thì ga là cần trên màn hình GCS, không phải cần của bộ phát.
+- Code: `followmehandler.c`. Các ngoại lệ "ga thấp" của FollowMe ở `innerloop.c`, `outerloop.c`, `armhandler.c` giờ chỉ áp dụng khi vòng độ cao điều khiển ga; với `Stick` thì như Stabilized.
+- Kiểm tra trên máy tính, **chưa thử trên board**:
+  - 600 000 bước ngẫu nhiên, chạy song song với bản trước: `Climb` và `Pitch` + `AltitudeHold` trùng từng bit; `Pitch` + `Stick` chỉ khác ga, kiểu ga và `ClimbRateCmd`.
+  - Chạy `armhandler.c` với thời gian giả lập: `Stick`, ga min thì disarm sau 30 s; ga 0.4 thì sau 10 phút vẫn armed; công tắc arm OFF thì disarm sau khoảng 1 s. `AltitudeHold`, ga min thì sau 10 phút vẫn armed như trước.
+- Build không lỗi, không warning mới: `fw_omnibusf4v3` (opfw 254 968 byte), `fw_revolution` (285 036 byte), `fw_ccf3d`, GCS Windows (`D:/librepilot-win`, chép thêm `followmesettings.xml`). ID của cả 128 object khớp giữa firmware và GCS; `FollowMeSettings` có ID mới `0x59EA9B30`, nên phải dùng firmware và GCS mới cùng nhau và giá trị đã lưu trên board về mặc định. GCS mở thử không nối board: chạy, thoát với mã 0.
+- `testcases-followme.md`: thêm FM-29. Sửa cấu hình bay tự do (nhóm FLT) thành `Climb`, trước đó ghi nhầm là dùng mặc định `Pitch`. Sửa UT-01 thành 12 test, INT-04 bước 3 đo ở `Climb`.
+- Chưa flash. Đã commit ngày 2026-12-25.
+- Còn mở: chạy FM-29 (tháo cánh), rồi thử lại trên khung với ga giữ cố định để xem pitch còn dao động không (nghi vấn ga trôi chưa được kiểm chứng); góc gắn camera (`CameraTilt`) và FOV thật; giữ khoảng cách khi bay tự do.
+
+### 2026-12-23: Tập trung vào `ElevationControl` = `Pitch`
+
+- Người dùng nhắc lại: tập trung vào chế độ `Pitch`. Mục ngay dưới chỉnh nhiều theo `Climb`; các giá trị mặc định ở mục này thay cho mục đó.
+- `Pitch` giờ là **mặc định** (trước là `Climb`).
+- Luật `Pitch` từ P thành PD: tốc độ điểm đặt = `PitchKp` × (góc đích − điểm đặt) + `PitchKd` × tốc độ dọc của bóng, kẹp bởi `MaxPitchRate`; tốc độ này qua khâu trễ 0.15 s nên điểm đặt không đổi hướng đột ngột.
+- Mặc định mới: `PitchKp` 1.0, `PitchKd` 0.5, `FilterTime` 0.35 -> 0.25, `YawPID.Kd` 0.3 -> 0.2.
+- Mô phỏng `Pitch` (lý tưởng hoá, không phải số đo trên board), bản đầu tiên -> bản này: độ giật tốc độ điểm đặt 0.28 -> 0.07 °/s mỗi 20 ms; vọt lố khi trễ 0.35 s 0.42° -> 0.10°, thêm FOV sai 1.59° -> 0.22°, thêm nhiễu 4 px và vòng attitude chậm 2.20° -> 0.95°. Bóng dao động ±8°, chu kỳ 8 s: sai số RMS 5.60° -> 4.67°, **vẫn bám chậm**; chu kỳ 5 s không tốt hơn (7.30 -> 7.49).
+- Đã thử bù trễ vòng attitude: bám nhanh hơn nhưng điểm đặt giật gấp 5-10 lần, nên bỏ. `PitchKp` 1.5 bám tốt hơn (4.07°) nhưng vọt lố 1.2° nếu FOV sai; chỉ tăng sau khi đã kiểm tra FOV.
+- Độ nhấp nhô lệnh yaw với bóng đứng yên, giá trị mặc định cuối: giảm khoảng 14% (không phải 40% như mục dưới).
+- `Climb`: 200 000 bước ngẫu nhiên cho đầu ra trùng khít bản trước đó.
+- Nghi vấn dao động trên khung (chưa đo): ở `Pitch`, ga vẫn do vòng giữ độ cao (baro) điều khiển. Khung không cho lên xuống nên ga trôi tới 0.9 hoặc 0.2 (đã mô phỏng); ga đổi thì lực điều khiển pitch đổi theo. Cần xem `ActuatorDesired.Thrust` lúc dao động.
+- `Pitch` khi bay tự do vẫn chưa giữ được khoảng cách, xem mục "Build lại GCS Windows" bên dưới.
+- Build `fw_omnibusf4v3`, `fw_revolution` và GCS Windows qua. `FollowMeSettings` có object ID mới `0x63147424`. Chưa flash.
+
+### 2026-12-23: FollowMe bám mượt hơn, bù ảnh nghiêng và độ trễ
+
+- Yêu cầu của người dùng: bám bóng mượt hơn, khoảng cách làm sau. Người dùng thấy kênh Y dao động, và chỉ ra ảnh bị méo vì mặt phẳng ảnh nghiêng theo pitch cộng góc đặt camera.
+- `followmehandler.c`:
+  - Tia nhìn qua điểm ảnh được xoay theo `CameraTilt` (mới) rồi roll/pitch/yaw, ra hướng thật của bóng. Đối chiếu với phép chiếu độc lập, 20 000 mẫu ngẫu nhiên: sai số 0.0000°. Chưa xử lý méo thấu kính.
+  - Tư thế lấy ở **lúc chụp ảnh** (lưu lịch sử 1.2 s), không phải lúc nhận frame. Tuổi ảnh do Pi gửi (byte 13 của TRACK, trước đây dự trữ; `TrackingData.Age`); không có thì dùng `CameraDelay` (180 ms, ước lượng, chưa đo).
+  - Hướng bóng qua bộ lọc alpha-beta (`FilterTime` 0.35 s), dự đoán giữa hai frame. `YawPID.Kd` giờ nhân với tốc độ của bóng (0.05 -> 0.3).
+  - Y ở `Climb`: từ P thành PD (`ElevationTd` 0.4 s), `ElevationKp` 0.05 -> 0.03. P dùng góc đo trực tiếp: thử dùng góc đã lọc thì dao động nặng hơn ở cự ly 1 m.
+  - Frame hụt lẻ tẻ (valid = 0) không còn làm lệnh về 0 ngay, chỉ sau `TrackTimeout`.
+- `CameraFOV` mặc định 80/60 -> 54/41, theo README của BalloonYolo. Giả định: đây là FOV của camera đang dùng, chưa đo. FOV đặt lớn hơn thật làm góc lệch bị tính quá và gây vọt lố.
+- Mô phỏng (tự viết, lý tưởng hoá, KHÔNG phải số đo trên board): độ nhấp nhô lệnh yaw với bóng đứng yên giảm khoảng 40%; vọt lố yaw khi trễ 0.35 s và FOV đặt sai 2.8° -> 0.2°. `Climb` cách 1 m, trễ 0.35 s: vọt lố 13.5 -> 4.7 cm. Với FOV vẫn để 80/60, cách 1 m, trễ 0.35 s thì bản mới vẫn dao động khoảng 20 cm (bản cũ 25 cm).
+- Với FOV đúng, mô phỏng của bản cũ không dao động duy trì. Vì vậy chưa chắc dao động người dùng thấy là do vòng ngoài; có thể do FOV hoặc PID roll/pitch.
+- Kiểm tra: `fw_omnibusf4v3`, `fw_revolution` build qua; 12/12 unit test của parser đạt (liên kết ngoài thư mục build vì file `visiontracker.elf.input_files` bị khoá quyền). GCS Windows build lại (exit 0) với object mới, chưa mở thử. Chưa flash, chưa thử trên board.
+- BalloonYolo: gửi tuổi ảnh từ `SensorTimestamp` của Picamera2. Chưa đẩy lên Pi (không kết nối được), chưa chạy với camera thật. Tương thích hai chiều: FC cũ bỏ qua byte này.
+- `FollowMeSettings` và `TrackingData` đổi object ID: phải dùng firmware và GCS mới cùng nhau, `FollowMeSettings` trên board về mặc định.
+- Còn mở: đo góc gắn camera (`CameraTilt`) và FOV thật; đẩy code lên Pi; FM-27; giữ khoảng cách.
+
+### 2026-12-23: Build lại GCS Windows cho `FollowMeSettings` mới
+
+- Theo yêu cầu người dùng, thêm lựa chọn chỉnh kênh Y bằng góc pitch: `FollowMeSettings.ElevationControl` (`Climb` mặc định, `Pitch`), `PitchKp`, `MaxPitchRate`, `MaxPitch`; luật điều khiển ở `followmehandler.c`. Build `fw_omnibusf4v3` và `fw_revolution` qua, không warning. Mô phỏng trên máy tính: ở `Climb` đầu ra trùng khít bản trước. Chưa flash, chưa thử trên board.
+- `FollowMeSettings` đổi object ID (`0xB050F9D4` -> `0xDC11BCE`), nên GCS cũ không đọc được object này với firmware mới, và giá trị `FollowMeSettings` đã lưu trên board không còn dùng (về mặc định).
+- Chép `followmesettings.xml` và `followmestatus.xml` sang `D:/librepilot-win` (nhánh `windows-msys2-ucrt64`, chưa commit) rồi build GCS: exit 0. ID của cả 128 object khớp với firmware. Mở thử không nối board: chạy, thoát với mã 0, log chỉ xem thấy các `TypeError` của PFD.
+- Người dùng nêu mục tiêu: quad phải bay theo khi vật thể ra xa; leo/hạ tại chỗ không làm được việc đó. Mô phỏng bay tự do (lý tưởng, không nhiễu, bóng 0.3 m, bắt đầu cách 3 m): chế độ `Pitch` hiện tại (nghiêng theo Y) **không đạt** mục tiêu này. Bóng ngang tầm thì Y không đổi theo khoảng cách nên quad đứng yên; bóng thấp hơn 1 m thì quad lao tới và vượt qua; bóng cao hơn 1 m thì quad lùi ra xa. Không dùng `Pitch` khi bay tự do.
+- Đề xuất, chờ người dùng quyết định: X -> yaw, Y -> leo/hạ (giữ `Climb`), khoảng cách tính từ `TrackingData.Width` -> pitch tới/lùi (PD, có giới hạn góc). Cùng mô phỏng: giữ được khoảng 2.8-3.7 m khi vật đi xa 0.5 m/s.
+- Còn mở: cập nhật `testcases-followme.md` và mục 11 cho chế độ `Pitch`; thử trên bàn (tháo cánh) trước khi lắp cánh; commit ở cả hai nhánh khi người dùng đồng ý.
+
+### 2026-12-23: Quad trên khung không yaw để đưa bóng về tâm
+
+- Người dùng báo: bóng lệch tâm nhưng quad không xoay; quad đặt trong khung, khoá roll. Sau đó hỏi thêm kênh pitch có cùng tình trạng không.
+- Không đọc được trạng thái thật: Pi không trả lời ở `192.168.1.222` và `10.42.0.1` (có thể đang phát Wi-Fi riêng, máy này không ở trong mạng đó). Chẩn đoán dựa trên code.
+- **Tìm thấy lỗi (đọc code):** `outerloop.c` và `innerloop.c` khởi tạo lại mọi trục ở **mỗi chu kỳ** khi `LowThrottleZeroIntegral` = True (mặc định) và `ManualControlCommand.Throttle` < 0 (stick ga ở min). FollowMe bỏ qua stick ga và FM-22 hướng dẫn để ga min, nên trong FollowMe:
+  - Tích phân rate của roll, pitch, yaw luôn bằng 0. Yaw chỉ còn thành phần P: khoảng `YawRatePID.Kp` × `YawRateCmd` (0.0062 × 10 °/s ≈ 0.06), có lẽ không đủ thắng ma sát của khung. Pitch và roll chỉ giữ thăng bằng bằng P.
+  - PID độ cao bị `Activate()` mỗi chu kỳ, `pid2_transfer` đặt đầu ra về `StabilizationDesired.Thrust`, tức ga ảo của FollowMe (0.5 khi giữ độ cao). Vòng giữ độ cao thực chất không chạy: ga ra motor gần bằng ga ảo, điểm đặt độ cao bị gán lại bằng độ cao hiện tại mỗi chu kỳ. Khi bay thật với ga min, drone sẽ không giữ được độ cao.
+- Sửa: bỏ qua điều kiện ga thấp này khi `FlightStatus.FlightMode` = FollowMe, ở cả `flight/modules/Stabilization/outerloop.c` và `innerloop.c`. Vẫn khởi tạo lại khi disarm. Cùng cách với `armhandler.c` (không tự disarm khi ga thấp ở FollowMe).
+- Build `fw_omnibusf4v3` không lỗi, không warning mới (opfw 254 008 byte). Chưa flash, chưa test trên board.
+- Thêm FM-26 vào `testcases-followme.md`: kiểm tra trên bàn (tháo cánh) rằng `ActuatorDesired.Yaw` tăng dần khi ga min, và `ActuatorDesired.Thrust` tăng tới `ThrustLimits.Max` khi có lệnh leo mà board không lên được.
+- Kênh pitch theo thiết kế: FollowMe giữ pitch = 0 và đưa bóng về tâm theo chiều dọc bằng leo/hạ (AltitudeVario), không bằng nghiêng pitch. Trên khung không cho lên xuống, bóng lệch dọc sẽ không về tâm dù firmware đúng.
+- Rủi ro mới do bản sửa, khi thử trên khung có cánh: lệnh leo mà khung giữ độ cao làm ga tăng tới `ThrustLimits.Max` (trước đây đứng ở ga ảo); trục bị khoá mà board không nằm ngang thì tích phân trục đó tăng tới `ILimit`. Khuyến nghị trên khung: `ElevationKp` = 0, bóng ngang tầm camera, disarm trước khi tháo khỏi khung.
+- Giả định: người dùng đã arm và đang để stick ga ở min. Chưa xác nhận.
+- Người dùng hỏi: vì sao arm bằng RC rất khó, còn arm từ GCS ("HITL") thì dễ. Đọc code (chưa đo, chưa sửa): cả hai cùng đi qua `armhandler.c`, khác nhau ở chất lượng tín hiệu. Bộ GCS Control ghi thẳng `ManualControlCommand` (ga = −1, stick = ±1, không nhiễu; khi bật thì receiver không ghi được object này, RC và failsafe RC bị bỏ qua). Nút Arm của GCS Control chỉ đặt `AccessoryDesired[0]`, nên chỉ arm được khi `Arming` = Accessory 0. Với RC: `Throttle` phải < 0 (dưới `ChannelNeutral`, wizard đặt min + 4%) và stick arm phải vượt 80% hành trình đã hiệu chuẩn suốt `ArmingSequenceTime` (1000 ms). Arm bắt theo **cạnh**: chỉ một mẫu ga vượt neutral là huỷ, và giữ stick tiếp cũng không arm lại, phải nhả stick về giữa rồi gạt lại. `okToArm()` (alarm từ Critical trở lên, mode phải là Manual/Stabilized và ga không phải AltitudeHold/Vario) chỉ được xét ở lúc gạt.
+- Người dùng báo: arm bằng RC thì lỗi Attitude. Đọc `filtercf.c` (chưa đo, chưa sửa): alarm Attitude bật (1) sau khi cấp nguồn: 4 s Error rồi 6 s Critical để hiệu chuẩn gyro, `okToArm()` từ chối; (2) trong lúc `Armed` = Arming nếu `AttitudeSettings.ZeroDuringArming` = True (mặc định): Critical trong lúc zero gyro, không huỷ lần arm đang chạy; (3) nếu board rung hoặc lắc lúc đang khởi tạo/zero (tổng phương sai gyro 3 trục > `BoardSteadyMaxVariance` = 5 (°/s)²) thì khởi tạo lại từ đầu, thêm khoảng 10 s alarm. Nghi vấn: khi dùng RC thường vừa cắm pin hoặc chạm vào quad, hoặc quad lắc trong khung (các trục không khoá), còn khi dùng GCS board đã cắm USB nằm yên lâu. Chưa xác nhận mức alarm và thời gian kéo dài.
+- Người dùng cho biết đang arm bằng Accessory (công tắc). Ngưỡng công tắc là 20% (`AccessoryVal` ≥ +0.2 để arm, ≤ −0.2 để disarm), nên vấn đề ngưỡng stick 80% không áp dụng. Vẫn còn hai điều: ga < 0 suốt 1 s, và arm chỉ bắt lúc gạt công tắc. Nếu lúc gạt `okToArm()` từ chối (ví dụ Attitude đang Critical hoặc Error) hoặc lần arm bị ngắt, để công tắc ở ON sẽ không bao giờ arm, phải gạt OFF rồi ON lại. Đây là chủ ý an toàn của upstream, không sửa. Ô Arm của GCS Control cũng đặt `AccessoryDesired[0]` nhưng giá trị sạch, và mỗi lần bấm là một lần gạt mới.
+- Người dùng phản biện: arm bằng HITL vẫn được, nếu do quad không ổn định thì cả hai phải lỗi. Đúng: plugin HITL không thay `GyroSensor`/`AccelSensor` mà bộ lọc dùng, nên rung lắc không giải thích được sự khác nhau. Giải thích trước đó (hiệu chuẩn sau khi cấp nguồn, rung lắc) bị loại khỏi vai trò nguyên nhân chính.
+- Nghi vấn mới (đọc code, chưa đo): khác biệt là tín hiệu ga. GCS Control ghi `Throttle` = −1, còn RC ở min có thể dao động quanh 0 nếu `ChannelNeutral[Throttle]` sát giá trị min thật (trim/subtrim/endpoint đổi sau khi chạy wizard). Trong `armhandler.c`, khi ga không còn < 0 thì `armState` về DISARMED và hàm `return` sớm, **không** gọi `setArmedIfChanged`, nên `FlightStatus.Armed` vẫn là Arming cho tới mẫu ga âm kế tiếp. Trong lúc Arming, `filtercf.c` (`ZeroDuringArming`) đặt `init = UNDONE` mỗi chu kỳ, nên Attitude = Critical. Công tắc vẫn ở ON thì không có cạnh mới, nên không bao giờ arm. Cách này giải thích được cả hai triệu chứng (khó arm, alarm Attitude) mà GCS không gặp. Cần đo `ManualControlCommand.Throttle` khi stick ở min và `FlightStatus.Armed` trong lúc thử.
+- Có thể sửa phụ (chưa làm, chờ người dùng đồng ý): khi huỷ arm vì ga không thấp thì đặt ngay `FlightStatus.Armed` = Disarmed, để không kẹt ở Arming và alarm Attitude.
+- Còn mở: flash bản mới, chạy FM-26 rồi thử lại trên khung; nếu vẫn không xoay thì đọc `FollowMeStatus.State` / `YawRateCmd`, `RateDesired.Yaw`, `ActuatorDesired.Yaw` / `Thrust`, `ActuatorCommand`; xem `CameraFOV` có đúng camera thật (mặc định 80×60).
+
+### 2026-12-23: Đọc bảng trạng thái web companion (chưa chạy test)
+
+- Bảng: TRACKING no-YOLO, offset 62/21 px, ID 5, frame 3803, VT tx 8.8 Hz, gap 1129 ms, FC Disarmed / Stabilized1, FollowMe NoData.
+- `FollowMe = NoData` là bình thường: `followMeHandler()` chỉ chạy khi FlightMode = FollowMe, ngoài mode đó `FollowMeStatus.State` giữ mặc định NoData. Bảng này không cho biết FC có nhận frame hay không.
+- Tần số gửi đã lên 8.8 Hz (trước 1.9 Hz), đủ cho `TrackTimeout` 300 ms. Nhưng gap 1129 ms vượt 300 ms: nếu là khoảng trống lớn nhất thì trong FollowMe sẽ chập chờn Lost/NoData; nếu là thời gian từ frame cuối thì lúc chụp companion đang ngừng gửi. Chưa rõ trường này nghĩa là gì (code BalloonYolo nằm trên Pi, không có bản ở máy này).
+- Đọc code `E:\MyProjects\librepilot_new\BalloonYolo` (chưa sửa): `gap` là `VtLink.max_gap` (`vt_link.py`), tức khoảng lớn nhất giữa hai frame TRACK kể từ lúc chạy, không bao giờ reset. Nên 1129 ms có thể chỉ là một lần khựng từ trước, chưa chắc lặp lại. Nghi vấn (chưa đo): lần YOLO NCNN chạy đầu tiên (frame 2, `SKIP = 2`), hoặc lúc video tua về đầu khi nguồn là file.
+- Khi tracker mất mục tiêu, companion vẫn gửi frame `valid = 0` mỗi frame, nên FC thấy Lost chứ không phải NoData. Đúng theo thiết kế.
+- Theo yêu cầu người dùng, sửa BalloonYolo và đẩy lên Pi (`192.168.1.222`, `~/BalloonYolo`):
+  - `vt_link.py`: thêm `recent_gap_ms` (gap lớn nhất trong 5 s gần nhất, tính cả thời gian từ frame cuối tới lúc đọc), `late_count` (số lần gap > 300 ms) và `track_timeout_ms`. Vẫn giữ `max_gap_ms`.
+  - `balloon_web.py`: dòng VT tx hiện `8.8 Hz, gap5s … ms, >300ms: N (max …)`.
+  - Đã test cục bộ với serial giả. Trên Pi: md5 khớp, `py_compile` qua. Bản cũ trên Pi lưu ở `*.bak_20261223_091351`, bản cũ ở máy này lưu trong scratchpad của phiên.
+  - Tiến trình đang chạy (PID 1561, terminal pts/0 của người dùng) chưa restart, nên chưa nạp code mới.
+- Tiến trình đang chạy với `--imgsz 640`. Nghi vấn chính cho gap ~1.1 s: ở nhánh DETECTING, YOLO 640 chạy mỗi 2 frame (và chạy thêm một lần ngay khi mất mục tiêu) nên mỗi frame chậm. Lần đo 1.9 Hz trước đó cũng khớp với giả thuyết này. Chưa đo.
+- Sau khi người dùng restart (đọc `/api/status`): 7.9 Hz, `gap5s` 129 ms, `late_count` 3, `max_gap` 1053 ms, `rx_frames` 328, 0 lỗi CRC, tracker ở TRACKING. FC vẫn Disarmed / Stabilized1 nên FollowMe = NoData (bình thường; người dùng hỏi vì sao vẫn NoData). Muốn thấy Tracking thì phải gạt switch sang vị trí đặt FollowMe (Pos3 theo CFG-BASE); disarmed vẫn được.
+- Đọc luồng detect/track trong `balloon_track.py` (chưa sửa). Các điểm thấy được:
+  1. Nhánh CamShift dự phòng không bao giờ được dùng: nó đặt `score = 0.45` rồi bị loại bởi `score < 0.46` (dòng 416/418). Thực tế chỉ còn template match ≥ 0.8.
+  2. `ColorTracker` có `max_lost`/`fail` nhưng không dùng: chỉ cần 1 frame match hỏng là `_lost()`, reset rồi quay về YOLO, phải đếm lại 5 lần IN. Đây có thể là nguồn chính của các khoảng `valid = 0` và gap.
+  3. Nghi vấn đảo màu: `PiCameraSource` xin `RGB888` rồi `COLOR_RGB2BGR`. Theo tài liệu Picamera2, `RGB888` trả mảng thứ tự B,G,R, tức đã là BGR, nên phép đổi này đảo R/B. Chưa kiểm chứng trên Pi.
+  4. `inside_count` cộng dồn, không reset khi bóng ra khỏi vòng. Nó cũng tăng cả ở frame không chạy YOLO, vì CentroidTracker giữ object cũ tối đa `max_lost` frame.
+  5. INIT có thể xảy ra ở frame không chạy YOLO, khi đó template được cắt theo bbox cũ.
+  6. `print()` 3 lần mỗi frame trong `ColorTracker.update()` làm chậm.
+- Frame lấy từ stream (`FC: Disarmed FollowMe FM:Tracking`): **chiều Pi -> FC đã thông**, FC vào FollowMe và báo Tracking. Nhưng tracker đang khoá nhầm vào áo người (ID 15, OUT) trong khi bóng nằm chỗ khác, nên FC nhận `valid = 1` cho vật sai.
+- Đã xác nhận đảo màu: picamera2 0.3.37 trên Pi ánh xạ `"RGB888": "BGR"` (`request.py:363`).
+- Theo yêu cầu người dùng, sửa `balloon_track.py` (+ `--verify-every` trong `balloon_web.py`) rồi đẩy lên Pi (bản cũ: `balloon_track.py.bak_20261223_092829`):
+  - Bỏ `COLOR_RGB2BGR` ở `PiCameraSource.read()`.
+  - Mất bóng không còn báo LOST ngay: tracker đi tiếp theo dự đoán tối đa `max_lost` (12) frame ở trạng thái `TRACKING coast` và gửi `valid = 0`.
+  - CamShift được dùng làm dự phòng với điểm 0.5, nhưng phải còn giống template ≥ 0.5, tối đa 8 frame liên tiếp, và không học template/histogram từ kết quả CamShift.
+  - Đếm IN liên tiếp cho cùng một ID và chỉ ở frame có YOLO; INIT chỉ dùng bbox YOLO của chính frame đó. Lưu ý: `--threshold 5` giờ nghĩa là 5 lần YOLO liên tiếp (khoảng 10 frame), nên khoá chậm hơn trước.
+  - Mới: đang TRACKING thì cứ 15 frame chạy YOLO kiểm tra lại (`--verify-every`, 0 = tắt). Khớp thì làm mới template; 2 lần liên tiếp không khớp thì `LOST,verify`. Thêm `coasting` và `verify_fail` vào `/api/status`.
+  - Bỏ các `print` debug.
+  - Test: mô phỏng trên Pi (bóng giả, YOLO giả) đúng ở các tình huống bám theo, bị che 4 và 10 frame (coast, `valid = 0`, bám lại), YOLO không thấy (`LOST,verify`). Nhánh CamShift chưa được kích hoạt trong mô phỏng (template vẫn khớp cả khi làm mờ), nên chưa kiểm chứng. Chưa test với camera thật.
+  - Tiến trình đang chạy (PID 4437) vẫn là code cũ, chờ người dùng restart.
+- Theo yêu cầu người dùng, tạo git cho `E:\MyProjects\librepilot_new\BalloonYolo` (nhánh `master`, chưa có remote). Lịch sử: `a7fd002` code gốc như trên Pi, `f2824f4` gap5s, `8184c43` sửa tracker, `eb0c17c` thêm `progress.md`. Weight và video lớn không đưa vào git. Nhật ký chi tiết của companion giờ ghi ở `BalloonYolo/progress.md`.
+- Người dùng báo: sau LOST chuyển sang DETECTING thì không có Offset X/Y. Đã sửa trong BalloonYolo `28970bd`: DETECTING trả offset và gửi FC (conf YOLO) khi YOLO thấy bóng 2 frame liên tiếp, kể cả khi bóng ở ngoài vòng tròn (`--vt-detect 0` để tắt); lúc coast YOLO chạy mỗi frame để neo lại hoặc báo `LOST,jump`. Trước đó FollowMe giữ heading khi DETECTING nên bóng không vào lại vòng tròn được. Chi tiết trong `BalloonYolo/progress.md`. Đã đẩy lên Pi, chưa restart.
+- Người dùng báo "có vẻ lệnh đang bị ngược" (chưa rõ lệnh nào, thấy ở đâu). Đã kiểm tra, **chưa sửa dấu nào**:
+  - Code: X > 0 (bên phải ảnh) -> `YawError` > 0 -> `YawRateCmd` > 0 (quay phải); Y < 0 (phía trên) -> leo. Khớp mục 1.6 của `testcases-followme.md` ở cả companion, giao thức và `followmehandler.c`.
+  - Đo thật (code mới đã chạy): bóng ở bên phải ảnh, offset +165/-6, FC FollowMe / Tracking. Tính ra `YawRateCmd` khoảng +23 °/s; chưa đọc giá trị thật trên GCS.
+  - Camera cùng chiều "lên" với FC: khi FC báo Roll -177° thì ảnh cũng lộn ngược. Bóng đã hiện đúng màu đỏ.
+  - Xoay tay (người dùng xác nhận): xoay phải thì `TrackingData.X` giảm, `AttitudeState.Yaw` tăng, và ngược lại. Vậy ảnh không lật gương, yaw đúng dấu, **không cần đổi dấu**. Log từ Pi khớp: 7/7 lần xoay trái có X tăng, yaw giảm; bộ ghi không bắt được lượt xoay phải nào.
+  - Chưa kiểm chứng: chiều yaw ở đầu ra motor (`ActuatorDesired.Yaw`, mixer, chiều quay motor).
+  - Để ý: trong log, X đổi khoảng 130-165 px mà yaw chỉ đổi 6-7°, trong khi FOV cho khoảng 12-20°. Có thể do trễ hoặc bóng cũng di chuyển; cần kiểm tra bằng INT-03 / xoay 90° đã biết.
+  - Tốc độ với `--imgsz 640` khi DETECTING target chỉ 1.0 Hz, gap khoảng 1000 ms, vượt xa `TrackTimeout` 300 ms. Lệnh yaw chỉ có hiệu lực khoảng 0.3 s mỗi giây và dựa trên ảnh cũ khoảng 1 s; FC chỉ bù yaw từ lúc nhận frame, không phải từ lúc chụp. Khi xoay nhanh, lệnh có thể trông như bị ngược.
+- Còn mở: xác định "lệnh bị ngược" lúc đầu là số nào; kiểm tra chiều yaw ở motor (tháo cánh); xoay đúng 90° xem yaw có đổi 90° không; chạy `--imgsz 320`; xác nhận màu sau khi bỏ đảo kênh; gạt Pos3 và xem `FollowMeStatus.State`; theo dõi `gap5s` và `>300ms` ở hai trạng thái TRACKING và DETECTING; thử `--imgsz 320`; kiểm tra `TrackingData.RxFrames` / `RxErrors` trên GCS; INT-01 vẫn chưa pass.
+
+### 2026-12-21: Omnibus F4 V3, đổi cổng VisionTracker sang Flexi; kiểm tra INT-01
+
+- Quyết định của người dùng: Receiver (PA9/PA10) = `Telemetry` với HC-05, Flexi (PB10/PB11) = `VisionTracker` nối companion. Main vẫn là `S.Bus`.
+- Cập nhật `testcases-followme.md` theo cấu hình này: mục 1.3, CFG-BASE, UART-00, UART-07, UART-08 (nay kiểm tra Receiver làm cổng dự phòng, P2 trên cả hai board), UART-12 (thêm bước chạy cùng telemetry HC-05). Các test này chưa chạy với cấu hình mới.
+- Theo yêu cầu người dùng, nhóm FM (mục 6) chạy vt_sim trên Raspberry Pi thay cho máy tính và adapter. Thêm mục 1.7 (đấu dây, bật UART, chép và chạy vt_sim), sửa điều kiện chung của nhóm FM và FM-14. Lần chạy FM trước trên máy tính cần chạy lại trên Pi.
+- Kiểm tra trực tiếp trên Pi 4B (chưa chạy test FM nào):
+  - Đã chép `vt_sim.py` vào `~/BalloonYolo`. Phải chạy bằng `/usr/bin/python3`, vì venv trên Pi không có pyserial.
+  - UART của Pi đã bật (`/dev/serial0` -> `ttyS0`, GPIO14/15 đúng chức năng TXD1/RXD1), không có login shell trên serial.
+  - Nghe 5 s ở mỗi tốc độ 115200, 57600, 230400: 0 byte từ FC. vt_sim chạy 8 s không in dòng `FC:`.
+  - RX của Pi vẫn ở mức cao khi bật pull-down, nên dây có nối vào một đường đang ở mức cao, nhưng đường đó không có dữ liệu. Cần kiểm tra chân đấu và cấu hình cổng Flexi trước khi chạy FM.
+  - Người dùng đảo TX/RX rồi đo lại: FC -> Pi **đạt** ở 115200, FC_STATUS 5.0/s, 0 lỗi CRC, 13 s. Nguyên nhân của `no status` là đấu ngược TX/RX. Chiều Pi -> FC đã gửi 159 frame, chưa xác nhận bằng `RxFrames` trên GCS.
+- INT-01: ảnh chụp web companion cho offset 87/23 px, đúng dấu và độ lớn, nhưng là một vị trí và frame đó gửi `valid = 0` (tracker chưa ở nhánh TRACKING). Chưa pass.
+- Đọc code companion (`BalloonYolo`, ngoài repo này, chưa sửa): giao thức và phần đọc serial không thấy lỗi rõ ràng.
+- Còn mở:
+  - Xác nhận chiều Pi -> FC (`RxFrames` tăng, `RxErrors` đứng yên), rồi chạy nhóm FM trên Pi.
+  - Companion chỉ gửi 1.9 Hz trong ảnh chụp; `TrackTimeout` 300 ms cần trên khoảng 4 Hz, khuyến nghị 10–30 Hz.
+  - Nghi vấn đảo kênh đỏ/xanh ở `PiCameraSource.read()`; cần xác nhận màu thật của bóng.
 
 ### 2026-12-21: Omnibus F4 V3, telemetry qua TX1/RX1 không kết nối được GCS
 
@@ -318,7 +461,7 @@ Nhánh `feature/visiontracker-followme`, tách từ `ubuntu24-qt515-osgearth` @ 
 
 ### 11.1 Mục tiêu
 
-Companion computer (camera + YOLO, project riêng) gửi vị trí bounding box của đối tượng qua UART. Trong flight mode **FollowMe**, FC tự giữ đối tượng ở giữa khung hình. Phi công không điều khiển gì: stick và ga đều bị bỏ qua, chỉ dùng switch để vào hoặc thoát mode.
+Companion computer (camera + YOLO, project riêng) gửi vị trí bounding box của đối tượng qua UART. Trong flight mode **FollowMe**, FC tự giữ đối tượng ở giữa khung hình. Phi công chỉ dùng switch để vào hoặc thoát mode; stick roll, pitch, yaw bị bỏ qua. Ở `Pitch` với `ThrustSource` = `Stick` (mặc định) thì phi công giữ ga, các trường hợp khác ga cũng bị bỏ qua.
 
 Phạm vi: multirotor, bay trong nhà, không GPS, camera gắn cố định nhìn về trước. Chưa giữ khoảng cách tới đối tượng.
 
@@ -326,13 +469,15 @@ Phạm vi: multirotor, bay trong nhà, không GPS, camera gắn cố định nh�
 
 | Trục | Lệnh gửi vào Stabilization | Tính từ |
 |---|---|---|
-| Yaw | `RATE` | `Kp·e + Kd·ȧx`, kẹp bởi `MaxYawRate`. `ax = atan(X·tan(HFOV/2))`, `e = ax − (yaw hiện tại − yaw lúc nhận frame)`. |
-| Thrust | `ALTITUDEVARIO` | Sai số dọc `pitch − atan(Y·tan(VFOV/2))`, trừ deadband, nhân `ElevationKp`, kẹp bởi `MaxClimbRate` và cửa sổ độ cao quanh lúc vào mode. Đổi tốc độ leo thành "ga ảo" bằng cách giải ngược đường cong vario của `altitudeloop.cpp`, ga ảo luôn ≥ 0,05 để không kích hoạt `CutThrustWhenZero`. |
-| Roll / Pitch | `ATTITUDE` = 0 | Giữ thân ngang. |
+| Yaw | `RATE` | `Kp·e + Kd·ω`, kẹp bởi `MaxYawRate`. `e` = phương vị của bóng (đã lọc và dự đoán) − yaw hiện tại, `ω` = tốc độ phương vị của bóng. |
+| Thrust | `MANUAL` | `ElevationControl` = `Pitch` với `ThrustSource` = `Stick` (mặc định): đúng bằng cần ga. |
+| Thrust | `ALTITUDEVARIO` | `Pitch` với `ThrustSource` = `AltitudeHold`: giữ độ cao. `Climb`: sai số dọc `e` = góc ngẩng của bóng − `CameraTilt`. Lấy `e + ElevationTd·ė`, trừ deadband, nhân `ElevationKp`, kẹp bởi `MaxClimbRate` và cửa sổ độ cao quanh lúc vào mode. Đổi tốc độ leo thành "ga ảo" bằng cách giải ngược đường cong vario của `altitudeloop.cpp`, ga ảo luôn ≥ 0,05 để không kích hoạt `CutThrustWhenZero`. |
+| Roll | `ATTITUDE` = 0 | Giữ thân ngang. |
+| Pitch | `ATTITUDE` | `Pitch` (mặc định): điểm đặt đi tới góc ngẩng của bóng − `CameraTilt` theo PD (`PitchKp`, `PitchKd`), kẹp bởi `MaxPitchRate`, `MaxPitch`. Chưa giữ khoảng cách khi bay tự do. `Climb`: 0. |
 
-- Góc chúc của camera bị triệt tiêu khi mục tiêu là giữ đối tượng ở giữa ảnh, vì vậy không có setting `CameraTilt`.
-- Frame tới khoảng 20–30 Hz, còn handler chạy 50 Hz. Giữa hai frame, sai số yaw được bù bằng góc yaw đã quay kể từ frame cuối.
-- Mất track (cờ valid = 0, confidence < `MinConfidence`, hoặc quá `TrackTimeout` không có frame mới): yaw rate = 0, giữ độ cao. Sau `LostTimeout`, nếu `LostAction = Descend` thì hạ với `LostDescentRate`, không giới hạn bởi cửa sổ độ cao (tức là hạ cánh).
+- Hướng của bóng: tia `[1, X·tan(HFOV/2), Y·tan(VFOV/2)]` xoay theo `CameraTilt`, rồi roll, pitch, yaw lúc chụp ảnh. `CameraTilt` dương là camera nhìn lên.
+- Handler chạy 50 Hz, frame tới chậm hơn. Giữa hai frame, sai số yaw tính theo yaw hiện tại và vị trí bóng dự đoán (tối đa 0.5 s sau lúc chụp).
+- Mất track (quá `TrackTimeout` không có frame nào có valid = 1 và confidence ≥ `MinConfidence`): yaw rate = 0, giữ độ cao. Sau `LostTimeout`, nếu `LostAction = Descend` thì hạ với `LostDescentRate`, không giới hạn bởi cửa sổ độ cao (tức là hạ cánh). Khi ga lấy từ cần thì ga vẫn theo cần, `LostAction` không có tác dụng.
 - `FollowMeStatus` báo `State` (NoData / Lost / Tracking), các sai số, lệnh yaw rate, lệnh leo và độ cao so với lúc vào mode.
 
 ### 11.3 Giao thức UART
@@ -352,9 +497,9 @@ Công cụ Python (không cần FC để thử parser):
 | Cổng UART | `pios_board_io.h/.c` (`PIOS_BOARD_IO_UART_VISIONTRACKER`), `revolution/firmware/pios_board.c` (Main, Flexi, Rcvr). |
 | Module | `flight/modules/VisionTracker/` (`visiontracker.c`, `vtparser.c`, `inc/`), chỉ có trong `OPTMODULES` của Revolution. |
 | Flight mode | `followmehandler.c`, `manualcontrol.c`, `inc/manualcontrol.h`. |
-| An toàn | `armhandler.c`: không tự disarm do ga thấp khi đang ở FollowMe, vì ga bị bỏ qua. `sanitycheck.c`: FollowMe chỉ hợp lệ khi firmware có module VisionTracker, khung là multirotor và slot đó không bật GPSAssist. |
+| An toàn | `armhandler.c`, `innerloop.c`, `outerloop.c`: khi FollowMe dùng vòng giữ độ cao (cần ga bị bỏ qua), ga thấp không làm tự disarm và không đặt lại các vòng điều khiển; khi ga lấy từ cần thì như Stabilized. `sanitycheck.c`: FollowMe chỉ hợp lệ khi firmware có module VisionTracker, khung là multirotor và slot đó không bật GPSAssist. |
 | Hiển thị | `Notify/inc/sequences.h`, `libraries/notification.c`, `UAVOMavlinkBridge.c` (`CUSTOM_MODE_GUIDED`), `uavohottbridge.c`, GCS `uav.js` (PFD hiện "FOLLOW ME"), `configrevohwwidget.cpp` (mỗi lúc chỉ một cổng được chọn VisionTracker). |
-| Test | `flight/tests/visiontracker/` (11 test của parser, gồm cả vector tạo bằng Python). |
+| Test | `flight/tests/visiontracker/` (12 test của parser, gồm cả vector tạo bằng Python). |
 | Build | `make/scripts/version-info.py`, `flight/make/unittest.mk` (xem 11.6). |
 
 ### 11.5 Cấu hình và nâng cấp
@@ -370,8 +515,8 @@ Cấu hình FollowMe:
 1. Hardware: chọn `VisionTracker` cho Main, Flexi hoặc Rcvr (`PPM+VisionTracker` nếu vẫn dùng PPM trên cổng Rcvr), rồi reboot board. Tốc độ mặc định là 115200; đổi `HwSettings.VisionTrackerSpeed` trong UAVObject Browser nếu cần (trang Hardware chưa có ô chọn tốc độ cho chức năng này).
 2. Input → Flight Mode Switch Settings: gán `FollowMe` cho một vị trí switch, không bật Assisted Control cho vị trí đó.
 3. `FollowMeSettings` (UAVObject Browser): đặt `CameraFOV` đúng với camera thật; giữ gain mặc định cho lần bay đầu.
-4. `AltitudeHoldSettings` phải đã được tinh chỉnh (FollowMe dùng vòng giữ độ cao của AltitudeVario).
-5. Đặt `ManualControlSettings.FailsafeFlightModeSwitchPosition` về một vị trí an toàn. Nếu để -1 thì khi mất RC, drone vẫn ở FollowMe và tiếp tục bám theo, vì FollowMe không dùng stick.
+4. Thử trên khung: giữ `ElevationControl` = `Pitch`, `ThrustSource` = `Stick`. Bay tự do: `ElevationControl` = `Climb`, và `AltitudeHoldSettings` phải đã được tinh chỉnh (`Climb` dùng vòng giữ độ cao của AltitudeVario).
+5. Đặt `ManualControlSettings.FailsafeFlightModeSwitchPosition` về một vị trí an toàn. Nếu để -1 thì khi mất RC, drone vẫn ở FollowMe: nếu vòng giữ độ cao điều khiển ga thì tiếp tục bám theo, nếu ga lấy từ cần thì motor dừng (`FailsafeChannel.Throttle` mặc định là -1).
 
 Không arm được khi switch đang ở FollowMe. Quy trình bay: arm và cất cánh ở chế độ Stabilized (hoặc AltitudeVario), hover ổn định rồi mới gạt sang FollowMe.
 
@@ -392,4 +537,4 @@ Chưa làm (cần phần cứng): Mốc A (bench test cổng UART với `vt_sim.
 - Không có giữ vị trí ngang (không GPS, chưa có optical flow), nên drone sẽ trôi theo gió và theo sai lệch trim. Bay trong không gian rộng, có dây giữ.
 - `LostAction = Descend` hạ cánh rồi vẫn armed, motor quay ở `ThrustLimits.Min`. Phi công phải gạt ra khỏi FollowMe rồi disarm.
 - Parser không quay lui: một frame bị cắt cụt làm mất thêm frame kế tiếp, frame sau đó mới nhận lại được.
-- Độ trễ camera + YOLO chưa được bù (chỉ bù phần yaw quay giữa hai frame tới). Giữ `Kp`/`Kd` thấp nếu thấy dao động yaw.
+- Độ trễ camera + YOLO được bù theo tuổi ảnh (`TrackingData.Age`, không có thì `CameraDelay`), nhưng khi bóng đổi hướng đột ngột FC vẫn chỉ biết sau đúng khoảng trễ đó.

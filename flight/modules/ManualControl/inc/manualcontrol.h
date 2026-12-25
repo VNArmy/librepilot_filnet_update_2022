@@ -78,7 +78,7 @@ void pathPlannerHandler(bool newinit);
 
 /**
  * @brief Handler to control the FollowMe flightmode. Keeps the object reported by the vision tracker centered in the camera image
- * @input: NONE: fully automated mode, uses TrackingData
+ * @input: TrackingData. The only stick used is ManualControlCommand.Thrust, depending on FollowMeSettings.ThrustSource
  * @output: StabilizationDesired
  */
 void followMeHandler(bool newinit);

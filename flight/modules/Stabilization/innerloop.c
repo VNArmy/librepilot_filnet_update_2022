@@ -455,9 +455,16 @@ static void stabilizationInnerloopTask()
 
         float throttleDesired;
         ManualControlCommandThrottleGet(&throttleDesired);
+        // FollowMe ignores the throttle stick while the altitude loop sets the thrust, so a
+        // low stick does not mean low thrust there
+        FlightStatusFlightModeOptions flightMode;
+        FlightStatusFlightModeGet(&flightMode);
+        bool stickIgnored = (flightMode == FLIGHTSTATUS_FLIGHTMODE_FOLLOWME) &&
+                            (outerLoop.Thrust == STABILIZATIONSTATUS_OUTERLOOP_ALTITUDEVARIO);
         if (armed != FLIGHTSTATUS_ARMED_ARMED ||
             ((stabSettings.settings.LowThrottleZeroIntegral == STABILIZATIONSETTINGS_LOWTHROTTLEZEROINTEGRAL_TRUE) &&
              (throttleDesired < 0) &&
+             !stickIgnored &&
              (alwaysStabilizeWhenArmed != FLIGHTSTATUS_ALWAYSSTABILIZEWHENARMED_TRUE))) {
             // Force all axes to reinitialize when engaged
             for (t = 0; t < AXES; t++) {

@@ -9,7 +9,7 @@
 
 **Phạm vi:** chế độ FollowMe với `ElevationControl` = `Pitch`, bám đồng thời hai kênh: X (ngang) bằng yaw và Y (dọc) bằng pitch, cùng tương tác giữa hai kênh. Không xét `Climb`.
 
-**Trạng thái:** mọi số liệu là mô phỏng, chạy trên `followmehandler.c` trong thư mục làm việc ngày 2026-12-25 (chưa commit). Chưa có thực nghiệm trên board.
+**Trạng thái:** mọi số liệu là mô phỏng, chạy trên `followmehandler.c` của nhánh `feature/visiontracker-followme` ngày 2026-12-25. Chưa có thực nghiệm trên board.
 
 ## Chạy lại
 

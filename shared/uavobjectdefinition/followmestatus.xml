@@ -3,7 +3,7 @@
         <description>Status of the FollowMe flight mode controller.</description>
         <field name="State" units="" type="enum" elements="1" options="NoData,Lost,Tracking" defaultvalue="NoData"/>
         <field name="YawError" units="deg" type="float" elements="1" defaultvalue="0"/>
-        <field name="ElevationError" units="deg" type="float" elements="1" defaultvalue="0"/>
+        <field name="ElevationError" units="deg" type="float" elements="1" defaultvalue="0" description="positive when the object is above. ElevationControl = Climb: angle above the horizontal plane, Pitch: angle above the camera axis"/>
         <field name="YawRateCmd" units="deg/s" type="float" elements="1" defaultvalue="0"/>
         <field name="ClimbRateCmd" units="m/s" type="float" elements="1" defaultvalue="0"/>
         <field name="AltitudeOffset" units="m" type="float" elements="1" defaultvalue="0" description="altitude relative to the altitude when entering the flight mode"/>

@@ -179,7 +179,7 @@ int32_t configuration_check()
         case FLIGHTMODESETTINGS_FLIGHTMODEPOSITION_FOLLOWME:
             ADDSEVERITY(!gps_assisted);
             ADDSEVERITY(!coptercontrol);
-            // only yaw and altitude are controlled, roll and pitch are held level
+            // turns on the spot with roll held level
             ADDSEVERITY(multirotor);
             break;
 #endif /* !defined(PIOS_EXCLUDE_ADVANCED_FEATURES) && defined(HAS_VISIONTRACKER_MODULE) */

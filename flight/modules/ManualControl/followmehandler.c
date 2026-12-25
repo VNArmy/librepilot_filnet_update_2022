@@ -10,8 +10,10 @@
  * @author     The LibrePilot Project, http://www.librepilot.org Copyright (C) 2026.
  * @brief      FollowMe flight mode. Keeps the object reported by the vision
  *             tracker (@ref TrackingData) in the center of a fixed, forward
- *             looking camera by yawing and climbing/descending. Roll and pitch
- *             are held level and all pilot stick input is ignored.
+ *             looking camera by yawing and either climbing/descending or
+ *             pitching (FollowMeSettings.ElevationControl). Roll is held level.
+ *             Pilot stick input is ignored, except for the throttle when
+ *             pitching with FollowMeSettings.ThrustSource = Stick.
  *
  * @see        The GNU Public License (GPL) Version 3
  *
@@ -37,6 +39,7 @@
 #ifndef PIOS_EXCLUDE_ADVANCED_FEATURES
 
 #include <mathmisc.h>
+#include <manualcontrolcommand.h>
 #include <stabilizationdesired.h>
 #include <attitudestate.h>
 #include <positionstate.h>
@@ -58,37 +61,64 @@
 // climb rates below this hold the altitude, m/s
 #define VARIO_MIN_RATE     0.001f
 
-// filters for the frame interval and the derivative of the horizontal angle
-#define FRAME_DT_ALPHA     0.1f
-#define DERIVATIVE_ALPHA   0.5f
+// shortest interval between two pictures used by the target filter, s
 #define FRAME_DT_MIN       0.01f
+// a new direction this far from the predicted one is another object, do not filter across it, deg
+#define TARGET_JUMP        20.0f
+// longest extrapolation of the target movement after the last picture was taken, s
+#define PREDICT_MAX        0.5f
+// attitude history, to look up the attitude at the time a picture was taken. The
+// samples are at least ATT_HISTORY_MS apart, so this covers more than 1.2 s
+#define ATT_HISTORY_SIZE   64
+#define ATT_HISTORY_MS     19
+// longest time step for moving the pitch setpoint, s
+#define PITCH_DT_MAX       0.1f
+// time constant for changing the rate of the pitch setpoint, so that it starts and stops without a jerk, s
+#define PITCH_RATE_TAU     0.15f
 
 // Private types
+typedef struct {
+    portTickType time;
+    float roll;
+    float pitch;
+    float yaw;
+} attitudeSample_t;
+
 typedef struct {
     float    entryDown; // PositionState.Down when entering the flight mode
     uint32_t lastRxFrames; // TrackingData.RxFrames of the last processed frame
     portTickType lastFrameTime; // arrival of the last frame
-    portTickType trackedTime; // last time the object was tracked
-    bool     tracking; // the last frame contained a usable object
-    bool     prevAxValid; // prevAx can be used for the derivative
-    float    ax; // horizontal angle to the object at the last frame, deg
-    float    ay; // vertical angle to the object at the last frame, deg, positive is down
-    float    yawAtFrame; // AttitudeState.Yaw at the last frame
-    float    prevAx;
-    float    axDot; // filtered derivative of ax, deg/s
-    float    frameDt; // filtered frame interval, s
+    portTickType trackedTime; // arrival of the last frame that contained a usable object
+    bool     targetValid; // the target direction below can be used
+    uint16_t trackId; // TrackingData.TrackId of the target
+    portTickType targetTime; // when the picture of the last usable frame was taken
+    float    azimuth; // filtered direction to the object at targetTime, deg, same reference as AttitudeState.Yaw
+    float    elevation; // deg above the horizontal plane
+    float    elevationMeasured; // of the last picture, not filtered
+    float    azimuthRate; // filtered movement of the object, deg/s
+    float    elevationRate;
+    portTickType lastRunTime; // last call of the handler
+    float    pitchCmd; // pitch setpoint, deg, positive is nose up
+    float    pitchCmdRate; // rate of change of the pitch setpoint, deg/s
 } followMeState_t;
 
 // Private variables
 static followMeState_t fm;
+static attitudeSample_t attHistory[ATT_HISTORY_SIZE];
+static uint8_t attHistoryHead; // newest sample
+static uint8_t attHistoryCount;
 
 // Private functions
 static float wrap180(float angle);
+static void attitudeHistoryAdd(const AttitudeStateData *attitude, portTickType now);
+static void attitudeHistoryGet(portTickType time, attitudeSample_t *sample);
+static void targetDirection(const TrackingDataData *track, const FollowMeSettingsData *settings, const attitudeSample_t *att, float *azimuth, float *elevation);
+static void targetUpdate(float azimuth, float elevation, portTickType pictureTime, const FollowMeSettingsData *settings);
 static float climbRateToVarioThrust(float climbRate, const AltitudeHoldSettingsData *altSettings);
 
 /**
  * @brief Handler for the FollowMe flight mode
- * @input: TrackingData, FollowMeSettings, AttitudeState, PositionState
+ * @input: TrackingData, FollowMeSettings, AttitudeState, PositionState, ManualControlCommand
  * @output: StabilizationDesired, FollowMeStatus
  */
 void followMeHandler(bool newinit)
@@ -123,50 +153,53 @@ void followMeHandler(bool newinit)
         fm.lastRxFrames  = track.RxFrames; // do not use a frame received before entering the mode
         fm.lastFrameTime = now;
         fm.trackedTime   = now;
+        fm.lastRunTime   = now;
+        attHistoryCount  = 0;
     }
+
+    attitudeHistoryAdd(&attitude, now);
 
     // process a new frame
     if (track.RxFrames != fm.lastRxFrames) {
-        float frameDt = (float)((now - fm.lastFrameTime) * portTICK_RATE_MS) * 1e-3f;
-        bool continuous = (frameDt * 1000.0f) <= settings.TrackTimeout;
-
         fm.lastRxFrames  = track.RxFrames;
         fm.lastFrameTime = now;
-        fm.tracking = (track.Valid == TRACKINGDATA_VALID_TRUE) && (track.Confidence >= settings.MinConfidence);
 
-        if (fm.tracking) {
-            fm.ax = RAD2DEG(atanf(boundf(track.X, -1.0f, 1.0f) * tanf(DEG2RAD(settings.CameraFOV.Horizontal * 0.5f))));
-            fm.ay = RAD2DEG(atanf(boundf(track.Y, -1.0f, 1.0f) * tanf(DEG2RAD(settings.CameraFOV.Vertical * 0.5f))));
-            fm.yawAtFrame  = attitude.Yaw;
-            fm.trackedTime = now;
+        if ((track.Valid == TRACKINGDATA_VALID_TRUE) && (track.Confidence >= settings.MinConfidence)) {
+            // the picture is older than the frame. Without compensating that, turning towards the
+            // object looks like a movement of the object, which overshoots and oscillates
+            uint32_t age = (track.Age > 0) ? track.Age : settings.CameraDelay;
+            portTickType pictureTime = now - age / portTICK_RATE_MS;
 
-            if (fm.prevAxValid && continuous) {
-                // the handler runs at the receiver rate, so the measured interval jitters; use a filtered one
-                fm.frameDt = (fm.frameDt > 0.0f) ? (1.0f - FRAME_DT_ALPHA) * fm.frameDt + FRAME_DT_ALPHA * frameDt : frameDt;
-                float axDot = (fm.ax - fm.prevAx) / fmaxf(fm.frameDt, FRAME_DT_MIN);
-                fm.axDot = (1.0f - DERIVATIVE_ALPHA) * fm.axDot + DERIVATIVE_ALPHA * axDot;
-            } else {
-                fm.axDot = 0.0f;
+            attitudeSample_t att;
+            attitudeHistoryGet(pictureTime, &att);
+
+            float azimuth, elevation;
+            targetDirection(&track, &settings, &att, &azimuth, &elevation);
+
+            // start over after a gap or when the tracker switched to another object
+            if (((now - fm.trackedTime) * portTICK_RATE_MS) > settings.TrackTimeout || track.TrackId != fm.trackId) {
+                fm.targetValid = false;
             }
-            fm.prevAx = fm.ax;
-            fm.prevAxValid = true;
-        } else {
-            fm.prevAxValid = false;
+            targetUpdate(azimuth, elevation, pictureTime, &settings);
+            fm.trackId     = track.TrackId;
+            fm.trackedTime = now;
         }
     }
 
     // a frame that is too old does not count, also when the link died
     bool fresh = ((now - fm.lastFrameTime) * portTICK_RATE_MS) <= settings.TrackTimeout;
-    bool tracking = fresh && fm.tracking;
+    // single frames without the object do not interrupt the movement
+    bool tracking = fm.targetValid && ((now - fm.trackedTime) * portTICK_RATE_MS) <= settings.TrackTimeout;
 
     if (!tracking) {
-        fm.prevAxValid = false;
-        fm.axDot = 0.0f;
+        fm.targetValid = false;
     }
 
     FollowMeStatusData status;
     float yawRate   = 0.0f;
     float climbRate = 0.0f;
+    float pitchTarget = 0.0f; // level, unless pitching to the object
+    float pitchTargetRate = 0.0f;
     float altitude  = fm.entryDown - down; // relative to the altitude when entering the mode, positive up
 
     status.YawError = 0.0f;
@@ -175,21 +208,38 @@ void followMeHandler(bool newinit)
     if (tracking) {
         status.State = FOLLOWMESTATUS_STATE_TRACKING;
 
-        // the frame shows the object relative to the heading at that time, correct for the yaw since then
-        float yawError = fm.ax - wrap180(attitude.Yaw - fm.yawAtFrame);
-        yawRate = boundf(settings.YawPID.Kp * yawError + settings.YawPID.Kd * fm.axDot, -settings.MaxYawRate, settings.MaxYawRate);
+        // where the object is now
+        float predict   = fminf((float)((now - fm.targetTime) * portTICK_RATE_MS) * 1e-3f, PREDICT_MAX);
+        float azimuth   = fm.azimuth + fm.azimuthRate * predict;
+        // relative to the elevation of the camera axis when level, so 0 is the image center
+        float elevation = fm.elevation + fm.elevationRate * predict - settings.CameraTilt;
 
-        // positive when the object is above the image center, corrected for the body pitch
-        float elevationError = attitude.Pitch - fm.ay;
-        if (fabsf(elevationError) > settings.ElevationDeadband) {
-            float error = elevationError - copysignf(settings.ElevationDeadband, elevationError);
-            climbRate = boundf(settings.ElevationKp * error, -settings.MaxClimbRate, settings.MaxClimbRate);
-        }
+        float yawError  = wrap180(azimuth - attitude.Yaw);
+        yawRate = boundf(settings.YawPID.Kp * yawError + settings.YawPID.Kd * fm.azimuthRate, -settings.MaxYawRate, settings.MaxYawRate);
 
-        // stay within the altitude window around the entry altitude
-        if ((climbRate > 0.0f && altitude >= settings.AltitudeWindow.Climb) ||
-            (climbRate < 0.0f && altitude <= -settings.AltitudeWindow.Descent)) {
-            climbRate = 0.0f;
+        float elevationError;
+        if (settings.ElevationControl == FOLLOWMESETTINGS_ELEVATIONCONTROL_PITCH) {
+            // this is the pitch that puts the object in the image center. It does not change while
+            // the airframe is turning towards the object
+            pitchTarget     = elevation;
+            pitchTargetRate = fm.elevationRate;
+            elevationError  = elevation - attitude.Pitch;
+        } else {
+            // positive when the object is above the image center of the level vehicle. Climbing changes
+            // the elevation, so the delay of the filter would be inside the loop and make it oscillate
+            elevationError = fm.elevationMeasured - settings.CameraTilt;
+            // PD: the elevation changes while climbing, the D part slows down before the object is reached
+            float error = elevationError + settings.ElevationTd * fm.elevationRate;
+            if (fabsf(error) > settings.ElevationDeadband) {
+                error    -= copysignf(settings.ElevationDeadband, error);
+                climbRate = boundf(settings.ElevationKp * error, -settings.MaxClimbRate, settings.MaxClimbRate);
+            }
+
+            // stay within the altitude window around the entry altitude
+            if ((climbRate > 0.0f && altitude >= settings.AltitudeWindow.Climb) ||
+                (climbRate < 0.0f && altitude <= -settings.AltitudeWindow.Descent)) {
+                climbRate = 0.0f;
+            }
         }
 
         status.YawError = yawError;
@@ -197,33 +247,167 @@ void followMeHandler(bool newinit)
     } else {
         status.State = (fresh) ? FOLLOWMESTATUS_STATE_LOST : FOLLOWMESTATUS_STATE_NODATA;
 
-        // hold heading and altitude, after LostTimeout optionally descend until landed
+        // level, hold heading and altitude, after LostTimeout optionally descend until landed
         if (settings.LostAction == FOLLOWMESETTINGS_LOSTACTION_DESCEND &&
             ((now - fm.trackedTime) * portTICK_RATE_MS) > settings.LostTimeout) {
             climbRate = -fabsf(settings.LostDescentRate);
         }
     }
 
-    AltitudeHoldSettingsData altSettings;
-    AltitudeHoldSettingsGet(&altSettings);
+    // move the pitch setpoint smoothly, it returns to level when the object is lost
+    float dT = fminf((float)((now - fm.lastRunTime) * portTICK_RATE_MS) * 1e-3f, PITCH_DT_MAX);
+    fm.lastRunTime = now;
+    pitchTarget    = boundf(pitchTarget, -settings.MaxPitch, settings.MaxPitch);
+    // PD: the D part moves the setpoint along with a moving object instead of behind it
+    float pitchRate = boundf(settings.PitchKp * (pitchTarget - fm.pitchCmd) + settings.PitchKd * pitchTargetRate, -settings.MaxPitchRate, settings.MaxPitchRate);
+    fm.pitchCmdRate += (pitchRate - fm.pitchCmdRate) * dT / (PITCH_RATE_TAU + dT);
+    fm.pitchCmd     += dT * fm.pitchCmdRate;
+    if (fabsf(fm.pitchCmd) > settings.MaxPitch) {
+        fm.pitchCmd     = boundf(fm.pitchCmd, -settings.MaxPitch, settings.MaxPitch);
+        fm.pitchCmdRate = 0.0f;
+    }
 
     StabilizationDesiredData stabilization;
     StabilizationDesiredGet(&stabilization);
 
     stabilization.Roll   = 0.0f;
-    stabilization.Pitch  = 0.0f;
+    stabilization.Pitch  = fm.pitchCmd;
     stabilization.Yaw    = yawRate;
-    stabilization.Thrust = climbRateToVarioThrust(climbRate, &altSettings);
-    stabilization.StabilizationMode.Roll   = STABILIZATIONDESIRED_STABILIZATIONMODE_ATTITUDE;
-    stabilization.StabilizationMode.Pitch  = STABILIZATIONDESIRED_STABILIZATIONMODE_ATTITUDE;
-    stabilization.StabilizationMode.Yaw    = STABILIZATIONDESIRED_STABILIZATIONMODE_RATE;
-    stabilization.StabilizationMode.Thrust = STABILIZATIONDESIRED_STABILIZATIONMODE_ALTITUDEVARIO;
+    stabilization.StabilizationMode.Roll  = STABILIZATIONDESIRED_STABILIZATIONMODE_ATTITUDE;
+    stabilization.StabilizationMode.Pitch = STABILIZATIONDESIRED_STABILIZATIONMODE_ATTITUDE;
+    stabilization.StabilizationMode.Yaw   = STABILIZATIONDESIRED_STABILIZATIONMODE_RATE;
+
+    if (settings.ElevationControl == FOLLOWMESETTINGS_ELEVATIONCONTROL_PITCH &&
+        settings.ThrustSource == FOLLOWMESETTINGS_THRUSTSOURCE_STICK) {
+        // the pilot sets the thrust, so there is no descent after losing the object either
+        float thrust;
+        ManualControlCommandThrustGet(&thrust);
+        climbRate = 0.0f;
+        stabilization.Thrust = thrust;
+        stabilization.StabilizationMode.Thrust = STABILIZATIONDESIRED_STABILIZATIONMODE_MANUAL;
+    } else {
+        AltitudeHoldSettingsData altSettings;
+        AltitudeHoldSettingsGet(&altSettings);
+        stabilization.Thrust = climbRateToVarioThrust(climbRate, &altSettings);
+        stabilization.StabilizationMode.Thrust = STABILIZATIONDESIRED_STABILIZATIONMODE_ALTITUDEVARIO;
+    }
     StabilizationDesiredSet(&stabilization);
 
     status.YawRateCmd     = yawRate;
     status.ClimbRateCmd   = climbRate;
     status.AltitudeOffset = altitude;
     FollowMeStatusSet(&status);
+}
+
+/**
+ * Remember the attitude for attitudeHistoryGet()
+ */
+static void attitudeHistoryAdd(const AttitudeStateData *attitude, portTickType now)
+{
+    if (attHistoryCount > 0) {
+        if ((now - attHistory[attHistoryHead].time) * portTICK_RATE_MS < ATT_HISTORY_MS) {
+            return;
+        }
+        attHistoryHead = (attHistoryHead + 1) % ATT_HISTORY_SIZE;
+    }
+    if (attHistoryCount < ATT_HISTORY_SIZE) {
+        attHistoryCount++;
+    }
+    attHistory[attHistoryHead].time  = now;
+    attHistory[attHistoryHead].roll  = attitude->Roll;
+    attHistory[attHistoryHead].pitch = attitude->Pitch;
+    attHistory[attHistoryHead].yaw   = attitude->Yaw;
+}
+
+/**
+ * Get the attitude at the given time, interpolated between the samples. Returns
+ * the oldest or newest sample when the time is not covered by the history.
+ */
+static void attitudeHistoryGet(portTickType time, attitudeSample_t *sample)
+{
+    uint8_t index = attHistoryHead;
+
+    *sample = attHistory[index];
+    for (uint8_t i = 1; i < attHistoryCount && (int32_t)(sample->time - time) > 0; i++) {
+        index = (index + ATT_HISTORY_SIZE - 1) % ATT_HISTORY_SIZE;
+        const attitudeSample_t *older = &attHistory[index];
+
+        if ((int32_t)(older->time - time) > 0) {
+            *sample = *older;
+            continue;
+        }
+
+        float k = (float)(time - older->time) / (float)(sample->time - older->time);
+        sample->roll  = older->roll + k * wrap180(sample->roll - older->roll);
+        sample->pitch = older->pitch + k * (sample->pitch - older->pitch);
+        sample->yaw   = older->yaw + k * wrap180(sample->yaw - older->yaw);
+        sample->time  = time;
+    }
+}
+
+/**
+ * Direction to the object relative to the horizontal plane. The image plane is
+ * tilted by the mounting angle of the camera and by the attitude of the vehicle,
+ * so turn the line of sight through the pixel by both. Otherwise the horizontal
+ * and the vertical angle mix, most of all near the edges of the picture.
+ */
+static void targetDirection(const TrackingDataData *track, const FollowMeSettingsData *settings, const attitudeSample_t *att, float *azimuth, float *elevation)
+{
+    // line of sight in the camera frame: 1 forward, right, down
+    const float right = boundf(track->X, -1.0f, 1.0f) * tanf(DEG2RAD(settings->CameraFOV.Horizontal * 0.5f));
+    const float down  = boundf(track->Y, -1.0f, 1.0f) * tanf(DEG2RAD(settings->CameraFOV.Vertical * 0.5f));
+
+    // body frame
+    const float sinTilt  = sinf(DEG2RAD(settings->CameraTilt));
+    const float cosTilt  = cosf(DEG2RAD(settings->CameraTilt));
+    const float bodyForward = cosTilt + sinTilt * down;
+    const float bodyDown    = cosTilt * down - sinTilt;
+
+    // level frame with the heading of the vehicle
+    const float sinRoll  = sinf(DEG2RAD(att->roll));
+    const float cosRoll  = cosf(DEG2RAD(att->roll));
+    const float sinPitch = sinf(DEG2RAD(att->pitch));
+    const float cosPitch = cosf(DEG2RAD(att->pitch));
+
+    const float y = cosRoll * right - sinRoll * bodyDown;
+    const float z = sinRoll * right + cosRoll * bodyDown;
+    const float levelForward = cosPitch * bodyForward + sinPitch * z;
+    const float levelDown    = cosPitch * z - sinPitch * bodyForward;
+
+    *azimuth   = att->yaw + RAD2DEG(atan2f(y, levelForward));
+    *elevation = RAD2DEG(atan2f(-levelDown, sqrtf(levelForward * levelForward + y * y)));
+}
+
+/**
+ * Critically damped filter for the direction and the movement of the object
+ * (alpha-beta filter with both poles at exp(-dt / FilterTime)).
+ */
+static void targetUpdate(float azimuth, float elevation, portTickType pictureTime, const FollowMeSettingsData *settings)
+{
+    float dt = fmaxf((float)(int32_t)(pictureTime - fm.targetTime) * (float)portTICK_RATE_MS * 1e-3f, FRAME_DT_MIN);
+    float azimuthError   = wrap180(azimuth - (fm.azimuth + fm.azimuthRate * dt));
+    float elevationError = elevation - (fm.elevation + fm.elevationRate * dt);
+
+    fm.targetTime = pictureTime;
+    fm.elevationMeasured = elevation;
+
+    if (!fm.targetValid || settings->FilterTime <= 0.0f || fabsf(azimuthError) > TARGET_JUMP || fabsf(elevationError) > TARGET_JUMP) {
+        fm.targetValid   = true;
+        fm.azimuth       = wrap180(azimuth);
+        fm.elevation     = elevation;
+        fm.azimuthRate   = 0.0f;
+        fm.elevationRate = 0.0f;
+        return;
+    }
+
+    const float pole  = expf(-dt / settings->FilterTime);
+    const float alpha = 1.0f - pole * pole;
+    const float beta  = (1.0f - pole) * (1.0f - pole);
+
+    fm.azimuth       = wrap180(fm.azimuth + fm.azimuthRate * dt + alpha * azimuthError);
+    fm.elevation    += fm.elevationRate * dt + alpha * elevationError;
+    fm.azimuthRate   = boundf(fm.azimuthRate + beta * azimuthError / dt, -settings->MaxYawRate, settings->MaxYawRate);
+    fm.elevationRate = boundf(fm.elevationRate + beta * elevationError / dt, -settings->MaxYawRate, settings->MaxYawRate);
 }
 
 static float wrap180(float angle)

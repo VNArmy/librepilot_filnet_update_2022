@@ -252,12 +252,16 @@ void armHandler(bool newinit, FrameType_t frameType)
     case ARM_STATE_DISARMING_TIMEOUT:
     {
         // we should never reach the disarming timeout if the pathfollower is engaged - reset timeout
-        // the same applies to FollowMe, which ignores the throttle stick
+        // the same applies to FollowMe while it ignores the throttle stick
         FlightStatusControlChainData cc;
         FlightStatusControlChainGet(&cc);
         FlightStatusFlightModeOptions flightMode;
         FlightStatusFlightModeGet(&flightMode);
-        if (cc.PathFollower == FLIGHTSTATUS_CONTROLCHAIN_TRUE || flightMode == FLIGHTSTATUS_FLIGHTMODE_FOLLOWME) {
+        StabilizationDesiredStabilizationModeData stabDesired;
+        StabilizationDesiredStabilizationModeGet(&stabDesired);
+        if (cc.PathFollower == FLIGHTSTATUS_CONTROLCHAIN_TRUE ||
+            (flightMode == FLIGHTSTATUS_FLIGHTMODE_FOLLOWME &&
+             stabDesired.Thrust == STABILIZATIONDESIRED_STABILIZATIONMODE_ALTITUDEVARIO)) {
             armedDisarmStart = sysTime;
         }
     }

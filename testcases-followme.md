@@ -1,6 +1,8 @@
 # Test case: flight mode FollowMe + VisionTracker
 
-Nhánh `feature/visiontracker-followme`, viết theo code ở commit `1a70e21a5`, cộng thêm target `omnibusf4v3` (Omnibus F4 V3). Tài liệu liên quan: `progress.md` mục 11, `flight/modules/VisionTracker/PROTOCOL.md`.
+Nhánh `feature/visiontracker-followme`, viết ban đầu theo commit `1a70e21a5`, đã cập nhật theo code tới 2026-12-24 (target `omnibusf4v3`, `ElevationControl`, `ThrustSource`). Tài liệu liên quan: [`docs/`](docs/README.md), `progress.md` mục 11, `flight/modules/VisionTracker/PROTOCOL.md`.
+
+**Omnibus F4 V3:** firmware hiện không bật driver baro nên các bước cần độ cao (FM-18, FM-20 bước 3, nhóm FLT) không cho kết quả có nghĩa trên board này. Xem [docs/05, mục 5.3](docs/05-phan-cung-dau-day.md#53-omnibus-f4-v3-không-có-baro).
 
 ## 0. Cách dùng
 
@@ -62,7 +64,7 @@ Nhánh `feature/visiontracker-followme`, viết theo code ở commit `1a70e21a5`
 | `Outputs`, `PPM+Outputs` | Board treo ngay khi khởi động, GCS không kết nối được | Chân servo và chân Receiver dùng 7 timer, firmware chỉ có 6 bank: `PIOS_Assert` trong `PIOS_Servo_Init`. `PPM+Outputs` còn dùng PB8 vừa làm PPM vừa làm output |
 | `PWM`, `PPM+PWM` trong khi Main dùng UART (`S.Bus`, `VisionTracker`...) | Main không nhận và không gửi được (UART-13) | PWM input kênh 3–4 dùng PC6/PC7, trùng với USART6 của Main. PWM được khởi tạo sau Main nên chiếm chân |
 
-- Mặc định Receiver = `PWM`. Trên Omnibus, trước khi chọn Main = `S.Bus` hoặc `VisionTracker` phải đổi Receiver sang `VisionTracker`, `PPM`, `Disabled` hoặc một chức năng UART khác.
+- Mặc định Receiver = `PWM`. Trên Omnibus, trước khi chọn Main = `S.Bus` hoặc `VisionTracker` phải đổi Receiver sang `Telemetry` (CFG-BASE), `PPM`, `Disabled` hoặc một chức năng UART khác.
 - Nếu lỡ Save `Outputs` hoặc `PPM+Outputs`: nạp lại firmware không đủ vì setting vẫn nằm trong flash. Vào DFU (giữ nút BOOT khi cắm USB), dùng STM32CubeProgrammer xoá sector 2–3 (0x08008000–0x0800FFFF, vùng settings), rút USB rồi cắm lại. Board khởi động với setting mặc định. Import lại settings (CFG-01), sửa Receiver rồi Save trước khi reset.
 
 ### 1.4 Cấu hình nền (CFG-BASE)
@@ -70,13 +72,19 @@ Nhánh `feature/visiontracker-followme`, viết theo code ở commit `1a70e21a5`
 Dùng cho nhóm UART và FM nếu test không ghi khác:
 
 - Hardware: Flexi = `VisionTracker`, `HwSettings.VisionTrackerSpeed` = 115200. Save, reboot.
-- Omnibus F4 V3 dùng cấu hình sẽ bay: Main = `S.Bus` (`HwSettings.SBusMode` = Normal), Receiver = `VisionTracker`, Flexi = `Disabled`, `HwSettings.VisionTrackerSpeed` = 115200. Save, reboot. Ở mọi test ghi `Flexi = VisionTracker` hoặc W-FLEXI, Omnibus dùng `Receiver = VisionTracker` và W-RCVR, trừ khi test ghi khác.
+- Omnibus F4 V3 dùng cấu hình sẽ bay: Main = `S.Bus` (`HwSettings.SBusMode` = Normal), Flexi = `VisionTracker` (PB10/PB11, companion), Receiver = `Telemetry` (PA9/PA10, HC-05), `HwSettings.VisionTrackerSpeed` = 115200, `HwSettings.TelemetrySpeed` = tốc độ đã cài trong HC-05. Save, reboot.
+  - Đặt Flexi trước, Receiver sau: nếu Receiver đang là `VisionTracker` thì khi chọn Flexi = `VisionTracker`, GCS tự đưa Receiver về Disabled (CFG-03).
+  - HC-05: TXD → PA10, RXD ← PA9, GND ↔ GND.
+  - Khi USB nối với máy tính, telemetry đi qua USB và HC-05 không truyền dữ liệu. VisionTracker không bị ảnh hưởng.
 - Vehicle: multirotor (ví dụ Quad X).
 - Input → Flight Mode Switch Settings: 3 vị trí.
   - Pos1 = Stabilized1, Thrust = Manual (dùng để arm).
   - Pos2 = Stabilized2, Thrust = AltitudeVario (dùng khi bay).
   - Pos3 = FollowMe, Assisted Control = None.
-- `FollowMeSettings` mặc định: CameraFOV 80/60, YawPID Kp 1.0 / Kd 0.05, MaxYawRate 30, ElevationKp 0.05, ElevationDeadband 2, MaxClimbRate 0.3, AltitudeWindow Descent 1 / Climb 3, MinConfidence 0.4, TrackTimeout 300, LostTimeout 10000, LostAction Hover, LostDescentRate 0.3.
+- `FollowMeSettings` cho nhóm FM, để các con số trong bảng 1.6 và nhóm FM đúng (**khác mặc định** từ 2026-12-23, phải đặt tay): `ElevationControl` = `Climb`, CameraFOV 80/60, CameraTilt 0, CameraDelay 0, FilterTime 0, YawPID Kd 0.05, ElevationKp 0.05, ElevationTd 0.
+- Thử trên khung thì dùng mặc định: `ElevationControl` = `Pitch`, `ThrustSource` = `Stick` (ga lấy từ cần ga), PitchKp 1.0, PitchKd 0.5, MaxPitchRate 15, MaxPitch 15, CameraFOV 54/41 (phải đúng camera thật), CameraDelay 180, FilterTime 0.25, Kd 0.2, ElevationKp 0.03, ElevationTd 0.4, và đặt CameraTilt theo góc gắn camera.
+- Bay tự do (nhóm FLT) thì như trên nhưng `ElevationControl` = `Climb`. `Pitch` chưa giữ được khoảng cách nên chưa bay tự do được.
+- Các giá trị còn lại giữ mặc định: YawPID Kp 1.0, MaxYawRate 30, ElevationDeadband 2, MaxClimbRate 0.3, AltitudeWindow Descent 1 / Climb 3, MinConfidence 0.4, TrackTimeout 300, LostTimeout 10000, LostAction Hover, LostDescentRate 0.3.
 - `AltitudeHoldSettings`: ThrustExp 128, ThrustRate 5 (mặc định). Nếu khác thì cột Thrust ở bảng 1.6 sẽ khác.
 
 Sửa setting bằng UAVObject Browser: đổi giá trị → Send (gửi xuống FC, mất khi reboot) → Save (lưu vào flash) nếu cần giữ.
@@ -119,6 +127,27 @@ Setting mặc định, thân ngang (`AttitudeState.Pitch` ≈ 0), board đứng 
 
 Nếu Pitch của board không bằng 0 thì cộng `AttitudeState.Pitch` vào ElevationError rồi tính lại ClimbRateCmd.
 
+### 1.7 Chạy vt_sim trên Raspberry Pi
+
+Dùng cho nhóm FM: frame đi qua đúng UART và dây sẽ dùng khi bay. GCS vẫn chạy trên máy tính, nối FC qua USB.
+
+1. Đấu dây khi cả hai chưa có điện (mức 3.3 V): Pi GPIO14 (TX, chân 8) → PB11 (RX của Flexi), Pi GPIO15 (RX, chân 10) ← PB10 (TX của Flexi), GND ↔ GND. Không nối 5V của Pi với FC khi FC đang dùng USB. Tháo adapter khỏi cổng Flexi.
+2. Bật UART trên Pi: `sudo raspi-config` → Interface Options → Serial Port: login shell = No, serial port hardware = Yes. Reboot.
+3. Kiểm tra cổng bằng `ls -l /dev/serial0`. Tài liệu dùng `/dev/serial0`. Pi 5: `/dev/serial0` thường là cổng debug, cần bật UART0 và dùng `/dev/ttyAMA0`.
+4. Chép `vt_sim.py` vào thư mục đã có `vt_protocol.py` trên Pi. Chạy từ máy tính, trong `python/visiontracker/`:
+   ```
+   scp vt_sim.py vt_protocol.py <user>@<ip-pi>:~/BalloonYolo/
+   ```
+   Dùng `/usr/bin/python3` (pyserial có sẵn trong hệ thống), không dùng `.venv/bin/python3` vì venv không có pyserial.
+5. **Dừng `balloon_web.py` / `balloon_track.py`** trước khi chạy vt_sim. Hai chương trình cùng mở một cổng sẽ trộn frame TRACK và giành nhau FC_STATUS. Kiểm tra: `ps aux | grep '[b]alloon_'` không in gì.
+6. Trên Pi (SSH):
+   ```bash
+   cd ~/BalloonYolo
+   /usr/bin/python3 vt_sim.py /dev/serial0 --static 0 0
+   ```
+
+Đạt khi: vt_sim in dòng `FC:` mỗi giây, `TrackingData.RxFrames` tăng khoảng 20/s, `RxErrors` không tăng. Chưa đạt thì chưa chạy nhóm FM.
+
 ---
 
 ## 2. UT: unit test và công cụ Python
@@ -132,8 +161,8 @@ Bước:
 2. `make ut_visiontracker_run`
 
 Mong đợi:
-- Chạy 11 test, kết thúc bằng `[  PASSED  ] 11 tests.`, không có `FAILED`.
-- Có đủ: `DecodesPythonFrame`, `EncoderMatchesPython`, `RejectsCorruptedFrameAndRecovers`, `SkipsGarbageBetweenFrames`, `RejectsOversizedLength`, `RecoversAfterTruncatedFrame`, `ParsesBackToBackFrames`, `AcceptsEmptyAndUnknownMessages`, `TrackPayloadLength`, `EncodeFrameChecksSizes`, `FcStatusRoundTrip`.
+- Chạy 12 test, kết thúc bằng `[  PASSED  ] 12 tests.`, không có `FAILED`.
+- Có đủ: `DecodesPythonFrame`, `EncoderMatchesPython`, `PictureAge`, `RejectsCorruptedFrameAndRecovers`, `SkipsGarbageBetweenFrames`, `RejectsOversizedLength`, `RecoversAfterTruncatedFrame`, `ParsesBackToBackFrames`, `AcceptsEmptyAndUnknownMessages`, `TrackPayloadLength`, `EncodeFrameChecksSizes`, `FcStatusRoundTrip`.
 
 ### UT-02 Encoder Python khớp vector của C · P1
 
@@ -340,7 +369,7 @@ Mong đợi: bước 1 khớp mặc định. Sau bước 2 giá trị mới đư
 
 ### UART-00 Cổng VisionTracker và mối hàn · P1
 
-Chạy trước các test UART khác: lần đầu dùng board, sau mỗi lần hàn lại, và cho từng cổng sẽ dùng làm VisionTracker. Tra chân TX, RX của cổng ở bảng mục 1.3 (CFG-BASE: Revolution Flexi TX = PB10, RX = PB11; Omnibus F4 V3 Receiver TX = PA9, RX = PA10).
+Chạy trước các test UART khác: lần đầu dùng board, sau mỗi lần hàn lại, và cho từng cổng sẽ dùng làm VisionTracker. Tra chân TX, RX của cổng ở bảng mục 1.3 (CFG-BASE: Flexi trên cả hai board, TX = PB10, RX = PB11).
 
 Điều kiện: đồng hồ vạn năng, adapter 3.3 V, cổng đã đặt VisionTracker theo CFG-BASE (Save, reset), `VisionTrackerSpeed` = 115200. Đầu dây tự do chưa cắm vào adapter.
 
@@ -486,7 +515,7 @@ Mong đợi: như UART-01. Cuối test trả về 115200.
 Omnibus F4 V3: Main không còn là S.Bus nên test này không có RC. Rút receiver S.Bus ra, vì nó cũng đi vào RX của Main. Không đổi Receiver sang `PWM` hay `PPM+PWM` (mục 1.3).
 
 Bước:
-1. Hardware: Main = VisionTracker (Flexi tự về Disabled; Omnibus F4 V3: Receiver tự về Disabled). Save, reset.
+1. Hardware: Main = VisionTracker (Flexi tự về Disabled; Omnibus F4 V3: Receiver giữ `Telemetry`). Save, reset.
 2. Đấu W-MAIN, làm lại UART-01 và UART-03 (bước 1–2).
 3. Omnibus F4 V3: trả về CFG-BASE, cắm lại receiver S.Bus.
 
@@ -494,15 +523,15 @@ Mong đợi: như UART-01 và UART-03.
 
 ### UART-08 Cổng VisionTracker thứ hai · P2
 
-Revolution kiểm tra Receiver = VisionTracker. Omnibus F4 V3 đã dùng Receiver trong CFG-BASE, nên kiểm tra Flexi = VisionTracker làm cổng dự phòng.
+Kiểm tra Receiver = VisionTracker làm cổng dự phòng cho Flexi. Trên Omnibus F4 V3, HC-05 không dùng được trong test này vì cổng Receiver đổi chức năng; GCS nối qua USB.
 
 Điều kiện: Revolution: receiver RC dùng Main hoặc Flexi, hoặc test không dùng RC. Omnibus F4 V3: S.Bus giữ trên Main, bộ phát RC bật.
 
 Bước:
-1. Revolution: Hardware: Receiver = VisionTracker. Save, reset. Đấu W-RCVR (PC6/PC7).
-   Omnibus F4 V3: Hardware: Flexi = VisionTracker (Receiver tự về Disabled), Main giữ S.Bus. Save, reset. Đấu W-FLEXI (PB10/PB11).
+1. Omnibus F4 V3: rút HC-05 khỏi PA9/PA10.
+   Hardware: Receiver = VisionTracker (Flexi tự về Disabled; Omnibus F4 V3: Main giữ S.Bus). Save, reset. Đấu W-RCVR (Revolution: PC6/PC7; Omnibus F4 V3: PA9/PA10).
 2. Làm lại UART-01 và UART-03 (bước 1–2). Omnibus F4 V3: trong lúc chạy vt_sim, gạt từng stick hết hành trình.
-3. Omnibus F4 V3: trả về CFG-BASE.
+3. Trả về CFG-BASE. Omnibus F4 V3: rút adapter, chọn Flexi = VisionTracker trước (Receiver tự về Disabled), rồi Receiver = Telemetry. Save, reset, cắm lại HC-05.
 
 Mong đợi:
 - Như UART-01 và UART-03.
@@ -542,19 +571,23 @@ Mong đợi:
 - CPULoad tăng không quá 3% so với CFG-05 bước 2. StackRemaining không giảm so với CFG-05. Không có alarm.
 - P3: thử `--rate 300` (khoảng 6.3 KB/s ở 115200 baud). FC không treo, không reset. Ghi lại `RxErrors`.
 
-### UART-12 Omnibus F4 V3: S.Bus trên Main cùng VisionTracker trên Receiver · P1
+### UART-12 Omnibus F4 V3: S.Bus trên Main, VisionTracker trên Flexi, telemetry HC-05 trên Receiver · P1
 
-Điều kiện: Omnibus F4 V3, CFG-BASE, receiver S.Bus đã bind và cắm W-SBUS, adapter cắm W-RCVR (PA9/PA10), bộ phát RC bật.
+Điều kiện: Omnibus F4 V3, CFG-BASE, receiver S.Bus đã bind và cắm W-SBUS, adapter cắm W-FLEXI (PB10/PB11), HC-05 cắm W-RCVR (PA9/PA10) và đã ghép đôi với máy tính, bộ phát RC bật. Tháo cánh, không arm. Bước 1–3 nối GCS qua USB.
 
 Bước:
 1. Gạt từng stick hết hành trình, gạt switch Pos1 → Pos2 → Pos3.
 2. Chạy `python vt_sim.py COM5 --static 0 0` trong 60 s, trong lúc đó tiếp tục gạt stick.
 3. vt_sim vẫn chạy: tắt bộ phát RC 5 s rồi bật lại.
+4. Dừng vt_sim, ngắt kết nối GCS, rút USB của FC. Cấp nguồn FC bằng pin, kết nối GCS qua cổng COM của HC-05 (tốc độ Serial trong GCS = `TelemetrySpeed`).
+5. Chạy lại vt_sim 60 s, tiếp tục gạt stick.
 
 Mong đợi:
 - Bước 1: `ManualControlCommand` Roll/Pitch/Yaw/Throttle chạy theo stick, `FlightStatus.FlightMode` đổi theo switch, alarm Receiver = OK.
 - Bước 2: `TrackingData` như UART-01 (`RxFrames` tăng khoảng 20/s, `RxErrors` = 0). Stick vẫn chạy như bước 1.
 - Bước 3: alarm Receiver bật khi tắt bộ phát và hết sau khi bật lại. `RxFrames` vẫn tăng đều. Nếu alarm không bật, ghi lại kiểu failsafe đang đặt trên receiver (giữ vị trí hay tắt xung).
+- Bước 4: GCS kết nối được qua HC-05 và giữ kết nối. Nếu không: kiểm tra `TelemetrySpeed` trùng baud của HC-05, dây TX/RX, USB đã rút.
+- Bước 5: như bước 2 (telemetry chậm hơn USB nên giá trị trên GCS có thể cập nhật thưa hơn), GCS không mất kết nối. vt_sim vẫn in dòng `FC:` mỗi giây.
 - Nếu bước 1 không nhận được S.Bus: kiểm tra `HwSettings.SBusMode` = Normal, receiver đang xuất S.Bus, Receiver không ở `PWM` hay `PPM+PWM` (mục 1.3).
 
 ### UART-13 Omnibus F4 V3: Receiver = PWM khi Main dùng UART · P2
@@ -576,7 +609,11 @@ Mong đợi:
 
 ## 6. FM: logic FollowMe trên bàn (Mốc B)
 
-Điều kiện chung: CFG-BASE, W-FLEXI, bộ phát RC đang bật, FC nối GCS. **Không arm** trừ khi test ghi khác. Board đặt nằm ngang và đứng yên.
+Điều kiện chung: CFG-BASE, Raspberry Pi nối cổng Flexi và đã đạt kiểm tra ở mục 1.7, bộ phát RC đang bật, FC nối GCS qua USB. **Không arm** trừ khi test ghi khác. Board đặt nằm ngang và đứng yên.
+
+Mọi lệnh `vt_sim ...` trong nhóm này chạy **trên Raspberry Pi**: `/usr/bin/python3 vt_sim.py /dev/serial0 ...`. Ví dụ `vt_sim --static 0.5 0` là `/usr/bin/python3 vt_sim.py /dev/serial0 --static 0.5 0`. Tracker camera phải tắt. Kết quả đo trước đây bằng máy tính và adapter thì ghi chú riêng, không tính là kết quả trên Pi.
+
+CFG-BASE đặt `ElevationControl` = `Climb`, khi đó vòng giữ độ cao điều khiển ga và cần ga bị bỏ qua. Mọi con số về ga trong FM-01 đến FM-26 tính theo cấu hình này. Với `Pitch` và `ThrustSource` = `Stick` (mặc định) thì xem FM-29.
 
 Theo dõi: `FollowMeStatus` (State, YawError, ElevationError, YawRateCmd, ClimbRateCmd, AltitudeOffset), `StabilizationDesired` (Roll, Pitch, Yaw, Thrust, StabilizationMode), `FlightStatus`.
 
@@ -682,13 +719,13 @@ Mong đợi:
 ### FM-10 Thành phần D của yaw · P2
 
 Bước:
-1. `YawPID.Kd` = 0 (Send). Chạy `vt_sim` (hình sin mặc định), Scope vẽ `YawError` và `YawRateCmd` trong 30 s (object `FollowMeStatus`, cách tạo cấu hình Scope: mục 1.5).
+1. `FilterTime` = 0.35, `YawPID.Kd` = 0 (Send). Chạy `vt_sim` (hình sin mặc định), Scope vẽ `YawError` và `YawRateCmd` trong 30 s (object `FollowMeStatus`, cách tạo cấu hình Scope: mục 1.5).
 2. `YawPID.Kd` = 0.5 (Send), quan sát lại.
-3. Trả `Kd` về 0.05.
+3. Trả `Kd` về 0.05, `FilterTime` về 0.
 
 Mong đợi:
 - Bước 1: YawRateCmd trùng YawError, biên độ ≈ 22.8.
-- Bước 2: biên độ YawRateCmd ≈ 24.8, đỉnh đến sớm hơn đỉnh YawError khoảng 0.5 s. Không có gai lớn.
+- Bước 2: biên độ YawRateCmd lớn hơn YawError khoảng 5–10%, đỉnh đến sớm hơn đỉnh YawError khoảng 0.5 s. Không có gai lớn.
 
 ### FM-11 Ảnh hưởng của CameraFOV · P2
 
@@ -714,7 +751,7 @@ Mong đợi:
 Bước: `vt_sim --static 0.5 0 --drop 10:3`, gạt Pos3, quan sát 30 s.
 
 Mong đợi:
-- 3 s đầu của mỗi chu kỳ 10 s: `TrackingData.Valid` = False, State = Lost, YawRateCmd = 0, ClimbRateCmd = 0.
+- 3 s đầu của mỗi chu kỳ 10 s: `TrackingData.Valid` = False. Tối đa `TrackTimeout` (300 ms) đầu vẫn Tracking (bỏ qua vài frame hụt), sau đó State = Lost, YawRateCmd = 0, ClimbRateCmd = 0.
 - 7 s còn lại: State = Tracking, YawRateCmd = 22.76.
 - Không bao giờ là NoData (frame vẫn tới đều).
 
@@ -724,7 +761,7 @@ Bước:
 1. `vt_sim --static 0.5 0`, gạt Pos3, chờ Tracking.
 2. Ctrl+C vt_sim.
 3. Chạy lại vt_sim.
-4. Lặp lại bước 1–3 nhưng rút dây TX của adapter thay vì Ctrl+C.
+4. Lặp lại bước 1–3 nhưng rút dây TX của Pi (GPIO14 → PB11) thay vì Ctrl+C, rồi cắm lại.
 
 Mong đợi:
 - Trong vòng 0.5 s sau bước 2 (300 ms timeout cộng 250 ms telemetry): State = NoData, YawRateCmd = 0, Thrust = 0.5.
@@ -859,6 +896,69 @@ Mong đợi:
 - Nếu dùng HoTT telemetry: chữ `FollowMe`.
 - FC_STATUS: `mode=19`.
 
+### FM-26 Ga min không reset vòng điều khiển trong FollowMe · P1
+
+Trước bản sửa `innerloop.c` / `outerloop.c` (2026-12-23), stick ga ở min (`ManualControlCommand.Throttle` < 0) làm Stabilization khởi tạo lại mọi trục ở mỗi chu kỳ, kể cả trong FollowMe: tích phân rate của roll, pitch, yaw luôn bằng 0 và PID độ cao bị đặt lại về `StabilizationDesired.Thrust`, nên ga ra motor chỉ là ga ảo (0.5 khi giữ độ cao). Test này xác nhận bản sửa.
+
+Điều kiện: có arm (xem 1.1: chỉ USB hoặc tháo cánh). Board đặt yên trên bàn, không xoay được. `StabilizationSettings.LowThrottleZeroIntegral` = True (mặc định).
+
+Bước:
+1. `vt_sim --static 0.5 0`. Arm ở Pos1, gạt Pos3, ga để min. Theo dõi `ActuatorDesired.Yaw` trong 5 s.
+2. Gạt Pos1 rồi Pos3 lại (khởi tạo lại), đưa ga lên giữa, theo dõi `ActuatorDesired.Yaw` 5 s.
+3. Ga min, `vt_sim --static 0 -0.5` (mục tiêu ở trên). Theo dõi `FollowMeStatus.ClimbRateCmd` và `ActuatorDesired.Thrust` 10 s.
+
+Mong đợi:
+- Bước 1 và 2 giống nhau: `ActuatorDesired.Yaw` bắt đầu khoảng `YawRatePID.Kp` × `YawRateCmd` rồi tăng dần (thành phần I tăng khoảng `YawRatePID.Ki` × `YawRateCmd` mỗi giây, dừng khi tới `YawRatePID.ILimit`). Với bank mặc định và `YawRateCmd` khoảng 23 °/s: từ khoảng 0.14 lên khoảng 0.44 trong khoảng 1.5 s. Firmware cũ: bước 1 đứng yên ở mức đầu.
+- Bước 3: `ClimbRateCmd` > 0, `ActuatorDesired.Thrust` tăng dần từ khoảng 0.5 tới `AltitudeHoldSettings.ThrustLimits.Max` (0.9 mặc định) vì board không lên cao được. Firmware cũ: thrust đứng yên khoảng 0.6–0.7 (bằng ga ảo).
+- **Lưu ý khi thử trên khung có cánh:** khung không cho lên cao thì lệnh leo làm ga tăng tới `ThrustLimits.Max`, và khung khoá trục nào thì tích phân trục đó tăng tới `ILimit`. Đặt `ElevationKp` = 0 chỉ bỏ được lệnh leo; vòng giữ độ cao vẫn tích phân sai số baro nên ga vẫn có thể trôi. Vì vậy trên khung dùng `Pitch` với `ThrustSource` = `Stick` (FM-29), hoặc tháo cánh.
+
+### FM-27 Ảnh nghiêng do pitch, roll và góc đặt camera · P1
+
+Điều kiện: disarm. Mặc định của firmware mới, `CameraFOV` và `CameraTilt` đúng với camera thật. Companion thật, bóng treo cố định cách camera ít nhất 3 m, lệch khỏi tâm ảnh (khoảng 1/3 chiều rộng, 1/3 chiều cao).
+
+Bước:
+1. Giữ board ngang, ghi `AttitudeState.Yaw` + `FollowMeStatus.YawError` và `FollowMeStatus.ElevationError` (đặt `ElevationControl` = `Climb` cho riêng bài này).
+2. Giữ nguyên hướng, nghiêng pitch từ −15° tới +15° thật chậm, sao cho bóng vẫn trong ảnh.
+3. Lặp lại với roll ±10°.
+
+Mong đợi: hai giá trị ở bước 1 đổi không quá khoảng 2° trong bước 2 và 3. Nếu lệch tỉ lệ với góc nghiêng thì `CameraFOV` sai; nếu lệch nhiều ở mép ảnh thì còn méo thấu kính.
+
+### FM-28 Kênh Y bằng pitch · P1
+
+Điều kiện: tháo cánh, `ElevationControl` = `Pitch`, `CameraTilt` = 0, `CameraFOV` 54/41, board đặt ngang và **đứng yên**.
+
+Bước:
+1. `vt_sim --static 0 -0.3` (bóng ở trên), gạt Pos3, theo dõi `StabilizationDesired.Pitch`.
+2. `vt_sim --static 0 0.3` (bóng ở dưới).
+3. Dừng vt_sim.
+
+Mong đợi:
+- Bước 1: `StabilizationDesired.Pitch` tăng êm tới khoảng +6.4° (mũi lên), `ClimbRateCmd` = 0. Bước 2: tới khoảng −6.4°.
+- Bước 3: về 0 êm, không nhảy.
+- Trên khung, với `ThrustSource` = `Stick`: giữ nguyên cần ga, ghi `ActuatorDesired.Thrust` cùng `AttitudeState.Pitch`. Ga phải đứng yên. Nếu pitch vẫn dao động thì nguyên nhân không phải do ga trôi; ghi lại chu kỳ dao động và mức ga.
+
+### FM-29 Ga lấy từ cần ga ở `Pitch` · P1
+
+Điều kiện: tháo cánh, setting như FM-28 và `ThrustSource` = `Stick`. Giữ mặc định: `ArmedTimeout` = 30000, `FailsafeChannel.Throttle` = −1, `FailsafeFlightModeSwitchPosition` = −1, `MotorsSpinWhileArmed` = False.
+
+Nếu arm bằng GCS Control thì "cần ga" trong test này là cần trên màn hình GCS. Lúc đó cần ga của bộ phát không có tác dụng, và bỏ qua bước 5.
+
+Bước:
+1. Chưa arm. `vt_sim --static 0 -0.3`, gạt Pos3. Đưa ga lần lượt: min, 25%, 50%, max. Theo dõi `StabilizationDesired`.
+2. Ga 50%. `LostAction` = Descend, `LostTimeout` = 3000 (Send). Dừng vt_sim, chờ 10 s. Trả về Hover, 10000.
+3. Arm ở Pos1 với ga min, gạt Pos3, giữ ga min 40 s.
+4. Chạy lại vt_sim. Arm ở Pos1, gạt Pos3, đưa ga lên khoảng 25%, giữ 60 s. Theo dõi `ActuatorDesired.Thrust`.
+5. Tắt bộ phát RC 5 s. **Đưa cần ga về min trước khi bật lại.**
+6. Disarm. `ThrustSource` = `AltitudeHold` (Send), lặp lại bước 1. Trả về `Stick`.
+
+Mong đợi:
+- Bước 1: `StabilizationDesired.Thrust` = `ManualControlCommand.Thrust` ở mọi vị trí cần (ga min: −1), `StabilizationMode.Thrust` = Manual, `ClimbRateCmd` = 0. `StabilizationDesired.Pitch` vẫn khoảng +6.4°, không đổi theo ga.
+- Bước 2: State = NoData, `Thrust` vẫn theo cần, `ClimbRateCmd` = 0 (Descend không có tác dụng).
+- Bước 3: motor không quay. Tự disarm sau khoảng 30 s. Muốn arm lại phải gạt về Pos1 rồi làm lại thao tác arm (nếu arm bằng công tắc: gạt OFF rồi ON).
+- Bước 4: vẫn Armed sau 60 s. `ActuatorDesired.Thrust` bằng đúng cần ga và đứng yên, không trôi.
+- Bước 5: `ActuatorDesired.Thrust` = −1, motor dừng. Nếu cần ga không ở min thì motor quay lại ngay khi có sóng (vẫn Armed). **Khi bay tự do, mất RC ở cấu hình này làm drone rơi.**
+- Bước 6: `Thrust` = 0.5, `StabilizationMode.Thrust` = AltitudeVario, không đổi theo cần.
+
 ---
 
 ## 7. INT: tích hợp companion thật
@@ -913,7 +1013,7 @@ Bước:
 Mong đợi:
 - Bước 1: YawRateCmd > 0 (quay phải).
 - Bước 2: YawError giảm dần về 0, xoay quá thì đổi dấu.
-- Bước 3: ElevationError thay đổi ít (dưới 3°) vì bù pitch triệt tiêu chuyển động của vật trong ảnh. Nếu ElevationError thay đổi khoảng gấp đôi góc nghiêng thì dấu pitch bị sai.
+- Bước 3 (đặt `ElevationControl` = `Climb`; ở `Pitch` ElevationError tính từ trục camera nên đổi theo góc nghiêng): ElevationError thay đổi ít (dưới 3°) vì bù pitch triệt tiêu chuyển động của vật trong ảnh. Nếu ElevationError thay đổi khoảng gấp đôi góc nghiêng thì dấu pitch bị sai.
 
 ### INT-05 Mất mục tiêu với tracker thật · P1
 
@@ -941,9 +1041,9 @@ Mong đợi: mọi trường hợp FC nhận lại TRACK tự động trong vòn
 
 ### INT-07 Độ trễ camera + tracker · P3
 
-Bước: trên companion, ghi timestamp lúc chụp ảnh và lúc ghi frame ra UART, chạy 1 phút.
+Bước: chạy 1 phút, đọc `vt.age_ms` ở `/api/status` của companion và `TrackingData.Age` trên GCS.
 
-Mong đợi: ghi lại độ trễ trung bình và lớn nhất. Trên 100 ms thì giữ Kp/Kd thấp khi bay (độ trễ chưa được bù).
+Mong đợi: hai giá trị gần nhau và khác 0. Ghi lại trung bình và lớn nhất. FC bù độ trễ này, tối đa khoảng 1.2 s. Nếu `Age` = 0 thì FC dùng `FollowMeSettings.CameraDelay`.
 
 ---
 
@@ -954,6 +1054,7 @@ Mong đợi: ghi lại độ trễ trung bình và lớn nhất. Trên 100 ms th
 - Đã pass mọi test P1 của UT, CFG, UART, FM, INT, nhất là INT-01, INT-04, FM-23, FM-24.
 - Bay trong nhà rộng (tối thiểu 6 × 6 m), có dây giữ ngắn hơn khoảng cách tới vật cản. Người làm mục tiêu đứng ngoài tầm dây giữ.
 - `AltitudeWindow.Climb` ≤ chiều cao trần − độ cao lúc vào mode − 1 m. Ví dụ trần 3 m, vào mode ở 1.5 m thì Climb ≤ 0.5. Mặc định 3 m là quá cao khi bay trong nhà.
+- `FollowMeSettings.ElevationControl` = `Climb` (**khác mặc định**). Chưa bay tự do với `Pitch`: drone sẽ lao tới hoặc lùi ra xa, và với `ThrustSource` = `Stick` thì không giữ độ cao, mất RC là motor dừng.
 - Stabilized và AltitudeVario đã tinh chỉnh (FLT-01 pass).
 - Arm switch hoạt động. Phi công an toàn cầm bộ phát suốt buổi.
 - `FailsafeFlightModeSwitchPosition` đã chọn và kiểm tra ở FM-24.
@@ -1093,7 +1194,7 @@ Firmware (commit): ________  GCS (commit): ________  Board: ________  Người t
 | UART-05 | P1 | | | |
 | UART-06 | P2 | | | |
 | UART-07 | P1 | | | |
-| UART-08 | P1* | | | *P1 trên Omnibus F4 V3, P2 trên Revolution |
+| UART-08 | P2 | | | |
 | UART-09 | P1* | | | *nếu dùng PPM+VisionTracker |
 | UART-10 | P1 | | | |
 | UART-11 | P2 | | | |
@@ -1124,6 +1225,10 @@ Firmware (commit): ________  GCS (commit): ________  Board: ________  Người t
 | FM-23 | P1 | | | |
 | FM-24 | P1 | | | |
 | FM-25 | P2 | | | |
+| FM-26 | P1 | | | |
+| FM-27 | P1 | | | |
+| FM-28 | P1 | | | |
+| FM-29 | P1 | | | |
 | INT-01 | P1 | | | |
 | INT-02 | P1 | | | |
 | INT-03 | P2 | | | |

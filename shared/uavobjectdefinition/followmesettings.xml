@@ -1,17 +1,27 @@
 <xml>
     <object name="FollowMeSettings" singleinstance="true" settings="true" category="Control">
-        <description>Settings for the FollowMe flight mode, which keeps the object reported in @ref TrackingData centered in a fixed, forward looking camera by yawing and climbing/descending. The camera tilt does not matter because the object is kept in the image center.</description>
-        <field name="CameraFOV" units="deg" type="float" elementnames="Horizontal,Vertical" defaultvalue="80,60" description="field of view of the tracking camera"/>
-        <field name="YawPID" units="" type="float" elementnames="Kp,Kd" defaultvalue="1.0,0.05" description="yaw rate command (deg/s) per degree of horizontal angle to the object"/>
+        <description>Settings for the FollowMe flight mode, which keeps the object reported in @ref TrackingData centered in a fixed, forward looking camera by yawing and either climbing/descending or pitching, see ElevationControl.</description>
+        <field name="CameraFOV" units="deg" type="float" elementnames="Horizontal,Vertical" defaultvalue="54,41" description="field of view of the tracking camera. A value larger than the real one makes the control overshoot"/>
+        <field name="CameraTilt" units="deg" type="float" elements="1" defaultvalue="0" description="mounting angle of the camera relative to the airframe, positive when it looks up"/>
+        <field name="CameraDelay" units="ms" type="uint16" elements="1" defaultvalue="180" description="time from taking the picture until the tracking frame arrives, used when the companion computer does not send the age of the picture"/>
+        <field name="FilterTime" units="s" type="float" elements="1" defaultvalue="0.25" description="time constant of the filter for the direction to the object, higher is smoother but follows a change of its movement later, 0 to disable"/>
+        <field name="YawPID" units="" type="float" elementnames="Kp,Kd" defaultvalue="1.0,0.2" description="yaw rate command: Kp (deg/s) per degree of horizontal angle to the object, Kd (deg/s) per deg/s of its horizontal movement"/>
         <field name="MaxYawRate" units="deg/s" type="float" elements="1" defaultvalue="30"/>
-        <field name="ElevationKp" units="(m/s)/deg" type="float" elements="1" defaultvalue="0.05" description="climb rate command per degree of vertical angle to the object"/>
-        <field name="ElevationDeadband" units="deg" type="float" elements="1" defaultvalue="2"/>
+        <field name="ElevationControl" units="" type="enum" elements="1" options="Climb,Pitch" defaultvalue="Pitch" description="how the vertical error is corrected. Climb: stay level and climb/descend. Pitch: tilt the airframe, for a test stand that lets the vehicle pitch. In free flight Pitch makes the vehicle accelerate forward or backward."/>
+        <field name="ThrustSource" units="" type="enum" elements="1" options="Stick,AltitudeHold" defaultvalue="Stick" description="ElevationControl = Pitch: what sets the thrust. Stick: the throttle stick, like a stabilized mode with manual thrust. The motors stop and nothing is controlled while the stick is at the minimum, also after losing the transmitter with the default failsafe. AltitudeHold: hold the altitude and ignore the stick. On a test stand that does not let the vehicle climb or descend this drives the thrust to its limits. ElevationControl = Climb always holds the altitude this way."/>
+        <field name="PitchKp" units="(deg/s)/deg" type="float" elements="1" defaultvalue="1.0" description="ElevationControl = Pitch: rate of change of the pitch setpoint per degree between the setpoint and the pitch that centers the object"/>
+        <field name="PitchKd" units="(deg/s)/(deg/s)" type="float" elements="1" defaultvalue="0.5" description="ElevationControl = Pitch: rate of change of the pitch setpoint per deg/s of vertical movement of the object, 1 to move along with it, 0 to disable"/>
+        <field name="MaxPitchRate" units="deg/s" type="float" elements="1" defaultvalue="15" description="ElevationControl = Pitch: maximum rate of change of the pitch setpoint"/>
+        <field name="MaxPitch" units="deg" type="float" elements="1" defaultvalue="15" description="ElevationControl = Pitch: maximum pitch setpoint, up or down"/>
+        <field name="ElevationKp" units="(m/s)/deg" type="float" elements="1" defaultvalue="0.03" description="ElevationControl = Climb: climb rate command per degree of vertical angle to the object"/>
+        <field name="ElevationTd" units="s" type="float" elements="1" defaultvalue="0.4" description="ElevationControl = Climb: derivative time, the climb rate command is ElevationKp * (angle + ElevationTd * angular rate). Higher damps more but passes more noise"/>
+        <field name="ElevationDeadband" units="deg" type="float" elements="1" defaultvalue="2" description="ElevationControl = Climb: no climb or descent within this angle"/>
         <field name="MaxClimbRate" units="m/s" type="float" elements="1" defaultvalue="0.3"/>
         <field name="AltitudeWindow" units="m" type="float" elementnames="Descent,Climb" defaultvalue="1,3" description="maximum altitude change relative to the altitude when entering the flight mode"/>
         <field name="MinConfidence" units="" type="float" elements="1" defaultvalue="0.4"/>
         <field name="TrackTimeout" units="ms" type="uint16" elements="1" defaultvalue="300" description="the object counts as lost when no new tracking frame arrives within this time"/>
         <field name="LostTimeout" units="ms" type="uint16" elements="1" defaultvalue="10000" description="time after losing the object before LostAction is applied"/>
-        <field name="LostAction" units="" type="enum" elements="1" options="Hover,Descend" defaultvalue="Hover"/>
+        <field name="LostAction" units="" type="enum" elements="1" options="Hover,Descend" defaultvalue="Hover" description="Hover: stay level, hold heading and altitude. Descend: descend until landed. Neither changes the thrust when it comes from the stick, see ThrustSource"/>
         <field name="LostDescentRate" units="m/s" type="float" elements="1" defaultvalue="0.3"/>
         <access gcs="readwrite" flight="readwrite"/>
         <telemetrygcs acked="true" updatemode="onchange" period="0"/>

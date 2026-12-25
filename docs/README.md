@@ -2,7 +2,7 @@
 
 Fork của LibrePilot có thêm flight mode **FollowMe**: quad tự giữ một vật ở giữa ảnh camera, nhận vị trí vật từ Raspberry Pi qua UART.
 
-Viết ngày 2026-12-25 theo code trong thư mục làm việc của nhánh `feature/visiontracker-followme`, gồm cả các thay đổi FollowMe **chưa commit** sau `1ee0e6717`.
+Viết ngày 2026-12-25 theo code của nhánh `feature/visiontracker-followme`, gồm cả các thay đổi FollowMe commit cùng ngày.
 
 > **An toàn.** Tháo cánh khi thử trên bàn. Chưa có cấu hình nào sẵn sàng để bay tự do trên Omnibus F4 V3. Đọc [trang 7](07-van-hanh-an-toan.md) trước khi cấp pin.
 
